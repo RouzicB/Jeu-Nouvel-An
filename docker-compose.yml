@@ -1,0 +1,11 @@
+services:
+  jeu-nouvel-an:
+    build: .
+    image: jeu-nouvel-an
+    container_name: jeu-nouvel-an
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped

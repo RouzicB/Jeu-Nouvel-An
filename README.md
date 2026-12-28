@@ -1,0 +1,100 @@
+# Qui est le… ? — le jeu du Nouvel An
+
+Une présentation à l'écran, une question par slide (« Qui est le plus susceptible de… ? »). Chacun scanne le QR code,
+entre son prénom et vote depuis son téléphone, sans compte. Le résultat arrive sur la slide suivante, avec une blague.
+
+## Le soir même
+
+1. Sur l'ordinateur branché à la télé : `npm run build` une fois, puis `npm start`.
+2. Ouvrir http://localhost:3000 et cliquer sur « Lancer la soirée ».
+3. Tout le monde scanne le QR code. Les téléphones doivent être **sur le même Wi-Fi** que l'ordinateur.
+
+Windows bloque par défaut les téléphones. Au premier lancement, s'il demande si Node.js peut utiliser le réseau, cocher aussi
+**Réseaux publics** et autoriser. S'il ne demande rien, ouvrir le port à la main, dans PowerShell lancé en administrateur :
+
+```powershell
+New-NetFirewallRule -DisplayName "Jeu Nouvel An" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow
+# Après la soirée :
+Remove-NetFirewallRule -DisplayName "Jeu Nouvel An"
+```
+
+À tester avant la fête avec un vrai téléphone. Le Wi-Fi « invité » de certaines box isole les appareils entre eux : utiliser le Wi-Fi normal.
+
+| Touche | Action |
+| --- | --- |
+| → ↓ Espace Entrée Page↓ | Slide suivante (une télécommande de présentation marche aussi) |
+| ← ↑ Page↑ | Slide précédente ; revenir sur une question rouvre son vote |
+| F | Plein écran |
+
+La croix à côté d'un prénom, sur la première slide, retire la personne de la partie.
+En local, les votes sont dans la mémoire du serveur : **ne pas couper `npm start` pendant la soirée**.
+Recharger une page (écran ou téléphone) ne perd rien.
+
+## Personnaliser
+
+| Fichier | Contenu |
+| --- | --- |
+| `app/data/questions.ts` | Les questions, le prix décerné au palmarès et les blagues (`{nom}` = le prénom élu) |
+| `app/data/remarks.ts` | Les commentaires communs : égalité, unanimité, aucun vote, vote pour soi, une voix d'écart |
+| `app/data/site.ts` | Nom du jeu et mot de la fin |
+| `app/globals.css` | Le style : encres, polices, tailles de texte |
+| `app/data/collages.ts` | Les images de chaque question et leurs légendes, la couleur du fond, la mise en page et l'image du résultat |
+| `app/data/formes.ts` | Les mises en page du côté images : affiche, photomaton, téléphone, mosaïque, totem… |
+| `app/data/credits.ts` | La provenance des images (page `/credits`) |
+
+Ajouter une image : la mettre en `.webp` dans `public/scrap/` puis noter sa largeur et sa hauteur dans `app/data/scrap-sizes.json`.
+Pour un GIF, le convertir en `.webp` animé, ajouter une version fixe `nom-fixe.webp` et un `1` en troisième valeur.
+Les papiers et les scotchs sont libres de droits ; les mèmes appartiennent à leurs auteurs :
+garder le dépôt et le site privés, pour une soirée entre amis.
+
+Après une modification, relancer `npm run build` puis `npm start`.
+
+## Mettre en ligne (Vercel)
+
+Utile si les invités ne sont pas tous sur le même Wi-Fi. Vercel répartit les requêtes entre plusieurs serveurs :
+il faut une base Redis commune. Dans le projet Vercel, *Storage* → *Upstash for Redis* (offre gratuite), qui remplit
+`KV_REST_API_URL` et `KV_REST_API_TOKEN`. Sans elles, le site en ligne refuse de lancer une soirée.
+
+## Stack
+
+La même que Portfolio Gris : **Next.js 16** (App Router, Turbopack), **React 19**, **TypeScript** strict,
+**Tailwind CSS v4** (jetons dans `app/globals.css`), **framer-motion**, polices Fontsource, **Jest 30** + Testing Library,
+**ESLint 9**, **Docker**. En plus : `qrcode` pour le QR code.
+
+```bash
+npm install
+npm run dev        # http://localhost:3000, ouvert aussi aux téléphones du Wi-Fi
+npm test
+npm run lint
+npm run typecheck
+```
+
+## Structure
+
+```
+app/
+├── page.tsx                  # Accueil : lancer une soirée, ou entrer un code
+├── presentation/[code]/      # L'écran du salon
+├── jouer/[code]/             # Le téléphone (page ouverte par le QR code)
+├── credits/                  # D'où viennent les images
+├── api/salles/               # Créer, lire, changer de slide, rejoindre, voter
+├── components/
+│   ├── presentation/         # Presentation (clavier, transitions), Controls
+│   ├── slides/               # SlideLayout, LobbySlide, QuestionSlide, ResultSlide, WinnerNames, FinalSlide
+│   ├── jouer/                # PhoneGame, JoinForm, VotePanel
+│   ├── accueil/              # CreateRoom, JoinWithCode
+│   ├── scrap/                # Scrap : feuille déchirée, polaroids, grille d'images
+│   └── ui/                   # Button, QrCode
+├── data/                     # Contenu à modifier
+├── lib/                      # room (règles du jeu), store (mémoire ou Redis), deck, tally, remarks, useRoom…
+└── types/
+__tests__/
+```
+
+## Comment ça marche
+
+- Une présentation est une suite de slides numérotées : QR code, question 1, résultat 1, question 2… palmarès. Le serveur
+  ne retient que le numéro en cours ; l'écran et les téléphones le relisent toutes les deux secondes.
+- Pendant le vote, le serveur n'envoie que le nombre de votants : personne ne peut voir la tendance.
+- Personne ne voit qui a voté pour qui, pas même l'écran.
+- Une soirée s'efface toute seule au bout de 24 heures.

@@ -1,0 +1,79 @@
+/** @jest-environment node */
+import { questions } from "@/app/data/questions";
+import { slideCount } from "@/app/lib/deck";
+import { createRoom, getView, join, kick, setSlide, vote } from "@/app/lib/room";
+
+async function party(...names: string[]) {
+  const { code, hostKey } = await createRoom();
+  const guests = [];
+  for (const name of names) {
+    const { token, view } = await join(code, name);
+    guests.push({ token, id: view.me!.id });
+  }
+  return { code, hostKey, guests };
+}
+
+test("une manche complète : vote secret, résultat, palmarès", async () => {
+  const { code, hostKey, guests: [alice, bob, chloe] } = await party("Alice", "Bob", "Chloé");
+  await setSlide(code, hostKey, 1);
+  await vote(code, alice.token, bob.id);
+  const during = await vote(code, chloe.token, bob.id);
+  expect(during.me?.vote).toBe(bob.id);
+  expect(during.screen).toEqual(expect.objectContaining({ kind: "question", voted: 2 }));
+  // Pendant le vote, rien ne trahit la tendance
+  expect(during.screen).not.toHaveProperty("ranking");
+
+  const { screen } = await setSlide(code, hostKey, 2);
+  expect(screen).toEqual(expect.objectContaining({ kind: "result", votes: 2, winners: [{ id: bob.id, name: "Bob" }] }));
+
+  const final = await setSlide(code, hostKey, slideCount(questions.length) - 1);
+  expect(final.screen).toEqual({ kind: "final", prizes: [{ prize: questions[0].prize, names: "Bob" }], champions: { names: "Bob", count: 1 } });
+});
+
+test("votes simultanés : aucun ne se perd, et changer d'avis ne compte qu'une fois", async () => {
+  const { code, hostKey, guests } = await party(...Array.from({ length: 20 }, (_, i) => `Invité ${i}`));
+  await setSlide(code, hostKey, 1);
+  await Promise.all(guests.map((g) => vote(code, g.token, guests[0].id)));
+  await vote(code, guests[3].token, guests[1].id);
+  const { screen } = await setSlide(code, hostKey, 2);
+  expect(screen.kind === "result" && screen.ranking.map((s) => s.votes)).toEqual([19, 1]);
+});
+
+test("vote refusé hors d'une question, sans jeton, ou pour une personne absente", async () => {
+  const { code, hostKey, guests: [alice] } = await party("Alice");
+  await expect(vote(code, alice.token, alice.id)).rejects.toMatchObject({ status: 409 });
+  await setSlide(code, hostKey, 1);
+  await expect(vote(code, null, alice.id)).rejects.toMatchObject({ status: 401 });
+  await expect(vote(code, `${alice.id}.faux`, alice.id)).rejects.toMatchObject({ status: 401 });
+  await expect(vote(code, alice.token, "inconnu")).rejects.toMatchObject({ status: 400 });
+});
+
+test("les secrets ne sortent jamais", async () => {
+  const { code, hostKey, guests: [alice] } = await party("Alice");
+  const seen = JSON.stringify(await getView(code, null));
+  expect(seen).not.toContain(hostKey);
+  expect(seen).not.toContain(alice.token.split(".")[1]);
+});
+
+test("seule la régie change de slide et retire quelqu'un", async () => {
+  const { code, hostKey, guests: [alice] } = await party("Alice");
+  await expect(setSlide(code, "faux", 1)).rejects.toMatchObject({ status: 403 });
+  await expect(kick(code, null, alice.id)).rejects.toMatchObject({ status: 403 });
+  await expect(setSlide(code, hostKey, 999)).rejects.toMatchObject({ status: 400 });
+  expect((await kick(code, hostKey, alice.id)).players).toEqual([]);
+  expect((await getView(code, alice.token)).me).toBeNull();
+  // Le prénom est de nouveau libre
+  await expect(join(code, "Alice")).resolves.toBeTruthy();
+});
+
+test("prénoms : doublons, vides et trop longs refusés", async () => {
+  const { code } = await party("Alice");
+  await expect(join(code, "  ALICE ")).rejects.toMatchObject({ status: 409 });
+  await expect(join(code, "   ")).rejects.toMatchObject({ status: 400 });
+  await expect(join(code, { nom: "x" })).rejects.toMatchObject({ status: 400 });
+  await expect(join(code, "x".repeat(21))).rejects.toMatchObject({ status: 400 });
+});
+
+test("soirée inconnue", async () => {
+  await expect(getView("ZZZZZ", null)).rejects.toMatchObject({ status: 404 });
+});

@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/* ─── Style scrapbooking ─────────────────────────────────────────────
+   Une feuille déchirée pour le texte, des polaroids sur un fond pastel (data/collages.ts choisit les images et la couleur).
+   Papiers et scotchs sont de vraies matières, dans public/scrap. Ici : les encres, les polices et les tailles. */
+:root {
+  --encre: #1d1b1a;
+  --papier: #fbf6ec;
+}
+
+@theme inline {
+  --color-encre: var(--encre);
+  --color-papier: var(--papier);
+}
+
+@theme {
+  /* Questions et prénoms */
+  --font-titre: "Young Serif", Georgia, serif;
+  /* Étiquettes, chiffres, boutons */
+  --font-machine: "Courier Prime", "Courier New", monospace;
+  /* Feutre : légendes et blagues */
+  --font-feutre: "Covered By Your Grace", cursive;
+
+  /* Tailles de l'écran de présentation : suivent la fenêtre, pour se lire du fond du salon */
+  --text-geant: clamp(3rem, min(7.4vw, 13.2vh), 10rem);
+  --text-geant--line-height: 1.02;
+  --text-question: clamp(2rem, min(4.3vw, 7.7vh), 5.6rem);
+  --text-question--line-height: 1.12;
+  --text-grand: clamp(1.625rem, min(2.8vw, 5vh), 3.6rem);
+  --text-grand--line-height: 1.2;
+  --text-salon: clamp(1.125rem, min(1.5vw, 2.7vh), 1.95rem);
+  --text-salon--line-height: 1.35;
+  --text-note: clamp(1rem, min(1.15vw, 2.05vh), 1.5rem);
+  --text-note--line-height: 1.4;
+}
+
+html { background: #8c1f35; }
+
+body {
+  color: var(--encre);
+  font-family: var(--font-machine);
+  /* Ces polices n'existent qu'en une graisse : pas de faux gras */
+  font-synthesis: none;
+  text-wrap-style: balance;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* La scène : 1 --u = 1 % d'un écran 16/9, quel que soit le format de la fenêtre */
+@utility scene {
+  container-type: size;
+  --u: min(1cqw, 1.778cqh);
+}
+
+/* Papier posé sur du papier : une ombre courte et douce */
+@utility pose { filter: drop-shadow(0 2px 3px rgb(40 25 20 / 0.16)) drop-shadow(0 10px 18px rgb(40 25 20 / 0.14)); }
+
+@utility feutre {
+  font-family: var(--font-feutre);
+  letter-spacing: 0.01em;
+}
+
+@utility etiquette {
+  display: inline-block;
+  background: var(--encre);
+  color: var(--papier);
+  font-family: var(--font-machine);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  line-height: 1.2;
+  padding: 0.6em 0.9em 0.45em;
+}
+
+@layer base {
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--papier); outline-offset: 2px; box-shadow: 0 0 0 7px var(--encre); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: 0.01ms !important; }
+}
