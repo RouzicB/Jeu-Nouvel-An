@@ -54,6 +54,9 @@ Après une modification, relancer `npm run build` puis `npm start`.
 Utile si les invités ne sont pas tous sur le même Wi-Fi. Vercel répartit les requêtes entre plusieurs serveurs :
 il faut une base Redis commune. Dans le projet Vercel, *Storage* → *Upstash for Redis* (offre gratuite), qui remplit
 `KV_REST_API_URL` et `KV_REST_API_TOKEN`. Sans elles, le site en ligne refuse de lancer une soirée.
+Relancer un déploiement après avoir ajouté la base.
+
+`vercel.json` impose le réglage Next.js : sans lui, un projet Vercel réglé sur « Other » ne publie que le dossier `public`, et toutes les pages répondent 404.
 
 ## Stack
 
