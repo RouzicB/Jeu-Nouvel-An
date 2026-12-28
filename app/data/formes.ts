@@ -90,8 +90,8 @@ export const formes = {
   ],
   /** Un personnage détouré, debout sur le papier, et une photo */
   danse: [
-    { cadre: "dessin", x: 44, y: 34, w: 26, r: 0 },
-    { cadre: "photo", x: 60, y: 73, w: 23, h: 14, r: 4 },
+    { cadre: "dessin", x: 34, y: 27, w: 22, r: 0 },
+    { cadre: "photo", x: 64, y: 65, w: 21, h: 20.5, r: 4, scotch: true, cote: "gauche" },
   ],
   /** Une image qui traverse tout le côté, une photo ronde au-dessus */
   bandeau: [
