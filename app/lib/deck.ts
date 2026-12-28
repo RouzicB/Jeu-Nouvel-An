@@ -6,6 +6,9 @@ import type { Screen } from "../types";
  */
 export type SlideRef = { kind: "lobby" } | { kind: "question" | "result"; index: number } | { kind: "final" };
 
+/** Sur la télé, le nom tombe après ce délai (en secondes) ; les téléphones attendent autant pour ne rien dévoiler */
+export const REVEAL = 1.3;
+
 export const slideCount = (questionCount: number) => 2 + questionCount * 2;
 
 export function slideAt(slide: number, questionCount: number): SlideRef {

@@ -3,9 +3,10 @@ import { questions } from "../data/questions";
 import type { Player, RoomView, Screen } from "../types";
 import { slideAt, slideCount } from "./deck";
 import { remarksFor } from "./remarks";
-import { getStore } from "./store";
+import { getStore, revisionOf, type Fields } from "./store";
 import { rank, validVotes, winnersOf, type Votes } from "./tally";
 import { fr, joinNames } from "./typo";
+import { announce, nextChange } from "./watch";
 
 /**
  * Règles du jeu, côté serveur. Champs d'une soirée :
@@ -14,8 +15,11 @@ import { fr, joinNames } from "./typo";
  * - p:<id>         une personne : { name, secret, at }
  * - n:<prénom>     prénom déjà pris → id
  * - v:<question>:<id>   son vote → id de la personne désignée
+ * - rev, at       numéro et heure de la dernière modification
  */
 const LIFETIME = 24 * 60 * 60;
+/** Un appareil à jour attend la suite au plus ce temps, puis redemande : un Wi-Fi coupé se remarque vite */
+const HOLD = 8000;
 const MAX_PLAYERS = 60;
 const MAX_NAME = 20;
 /** Consonnes faciles à lire à voix haute : aucun mot ne peut se former par hasard */
@@ -32,7 +36,6 @@ export class RoomError extends Error {
   }
 }
 
-type Fields = Record<string, string>;
 interface StoredPlayer {
   name: string;
   secret: string;
@@ -45,6 +48,13 @@ const nameKey = (name: string) => `n:${name.toLocaleLowerCase("fr")}`;
 async function load(code: string): Promise<Fields> {
   const fields = await getStore().read(code);
   if (!fields?.host) throw new RoomError(404, "Cette soirée n'existe pas, ou elle est terminée.");
+  return fields;
+}
+
+/** Toute modification passe par ici : les appareils en attente sont prévenus aussitôt */
+async function change(code: string, set: Fields, remove?: string[]): Promise<Fields> {
+  const fields = await getStore().update(code, { ...set, at: String(Date.now()) }, remove);
+  announce(code, fields);
   return fields;
 }
 
@@ -116,6 +126,7 @@ function toView(code: string, fields: Fields, token: string | null): RoomView {
   const vote = me && "index" in ref ? (fields[`v:${questions[ref.index].id}:${me.id}`] ?? null) : null;
   return {
     code,
+    rev: revisionOf(fields),
     slide,
     slideCount: COUNT,
     players,
@@ -124,30 +135,39 @@ function toView(code: string, fields: Fields, token: string | null): RoomView {
   };
 }
 
+/** Ce qui change vraiment pour cet appareil : un téléphone n'affiche pas le nombre de votes, inutile de le réveiller à chacun */
+function shownTo(code: string, fields: Fields, token: string | null): string {
+  const { screen, ...rest } = toView(code, fields, token);
+  return JSON.stringify({ ...rest, rev: 0, screen: token && screen.kind === "question" ? { ...screen, voted: 0 } : screen });
+}
+
 export async function createRoom(): Promise<{ code: string; hostKey: string }> {
   const store = getStore();
   const hostKey = randomUUID();
   for (let attempt = 0; attempt < 10; attempt++) {
     const code = Array.from({ length: 4 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
     if (!(await store.claim(code, "host", hostKey))) continue;
-    await store.write(code, { slide: "0" });
+    await change(code, { slide: "0" });
     await store.expire(code, LIFETIME);
     return { code, hostKey };
   }
   throw new RoomError(503, "Impossible de créer la soirée, réessaie dans un instant.");
 }
 
-export async function getView(code: string, token: string | null): Promise<RoomView> {
-  return toView(code, await load(code), token);
+/** `since` : la modification que l'appareil affiche déjà. S'il est à jour, la réponse part au prochain changement. */
+export async function getView(code: string, token: string | null, since?: number, signal?: AbortSignal): Promise<RoomView> {
+  const fields = await load(code);
+  if (since !== revisionOf(fields)) return toView(code, fields, token);
+  const shown = shownTo(code, fields, token);
+  const next = await nextChange(code, fields, (f) => shownTo(code, f, token) !== shown, HOLD, signal);
+  return toView(code, next ?? fields, token);
 }
 
 export async function setSlide(code: string, hostKey: string | null, slide: unknown): Promise<RoomView> {
   const fields = await load(code);
   requireHost(fields, hostKey);
   if (!Number.isInteger(slide) || (slide as number) < 0 || (slide as number) >= COUNT) throw new RoomError(400, "Cette slide n'existe pas.");
-  const update = { slide: String(slide) };
-  await getStore().write(code, update);
-  return toView(code, { ...fields, ...update }, null);
+  return toView(code, await change(code, { slide: String(slide) }), null);
 }
 
 export async function join(code: string, rawName: unknown): Promise<{ token: string; view: RoomView }> {
@@ -157,13 +177,11 @@ export async function join(code: string, rawName: unknown): Promise<{ token: str
   if (name.length > MAX_NAME) throw new RoomError(400, `${MAX_NAME} caractères maximum.`);
   if (playersOf(fields).length >= MAX_PLAYERS) throw new RoomError(409, "La soirée est complète.");
 
-  const store = getStore();
   const id = shortId();
-  if (!(await store.claim(code, nameKey(name), id))) throw new RoomError(409, "Ce prénom est déjà pris. Ajoute une initiale.");
+  if (!(await getStore().claim(code, nameKey(name), id))) throw new RoomError(409, "Ce prénom est déjà pris. Ajoute une initiale.");
   const player: StoredPlayer = { name, secret: randomUUID(), at: Date.now() };
-  await store.write(code, { [`p:${id}`]: JSON.stringify(player) });
   const token = `${id}.${player.secret}`;
-  return { token, view: await getView(code, token) };
+  return { token, view: toView(code, await change(code, { [`p:${id}`]: JSON.stringify(player) }), token) };
 }
 
 /** Retire quelqu'un de la partie (doublon, prénom douteux) : ses votes et les votes reçus ne comptent plus */
@@ -171,8 +189,8 @@ export async function kick(code: string, hostKey: string | null, id: unknown): P
   const fields = await load(code);
   requireHost(fields, hostKey);
   const stored = typeof id === "string" ? fields[`p:${id}`] : undefined;
-  if (stored) await getStore().remove(code, [`p:${id}`, nameKey((JSON.parse(stored) as StoredPlayer).name)]);
-  return getView(code, null);
+  if (!stored) return toView(code, fields, null);
+  return toView(code, await change(code, {}, [`p:${id}`, nameKey((JSON.parse(stored) as StoredPlayer).name)]), null);
 }
 
 /** Vote ouvert seulement pendant la slide de la question ; on peut changer d'avis jusqu'au résultat */
@@ -183,7 +201,5 @@ export async function vote(code: string, token: string | null, target: unknown):
   const ref = slideAt(Number(fields.slide), questions.length);
   if (ref.kind !== "question") throw new RoomError(409, "Trop tard, le vote est fermé.");
   if (typeof target !== "string" || !fields[`p:${target}`]) throw new RoomError(400, "Cette personne n'est plus dans la partie.");
-  const update = { [`v:${questions[ref.index].id}:${me.id}`]: target };
-  await getStore().write(code, update);
-  return toView(code, { ...fields, ...update }, token);
+  return toView(code, await change(code, { [`v:${questions[ref.index].id}:${me.id}`]: target }), token);
 }

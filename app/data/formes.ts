@@ -93,10 +93,10 @@ export const formes = {
     { cadre: "dessin", x: 44, y: 34, w: 26, r: 0 },
     { cadre: "photo", x: 60, y: 73, w: 23, h: 14, r: 4 },
   ],
-  /** Une photo, puis une image qui traverse tout le côté */
+  /** Une image qui traverse tout le côté, une photo ronde au-dessus */
   bandeau: [
-    { cadre: "photo", x: 52, y: 25, w: 28, h: 20, r: -3, scotch: true },
-    { cadre: "bandeau", x: 50, y: 69, w: 40, r: 0 },
+    { cadre: "bandeau", x: 50, y: 69, w: 40, r: -3 },
+    { cadre: "rond", x: 35, y: 19.5, w: 16.5, r: 0, cote: "droite" },
   ],
   /** Palmarès : une affiche et un polaroid (zone plus étroite) */
   cinema: [

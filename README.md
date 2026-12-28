@@ -56,7 +56,13 @@ il faut une base Redis commune. Dans le projet Vercel, *Storage* → *Upstash fo
 `KV_REST_API_URL` et `KV_REST_API_TOKEN`. Sans elles, le site en ligne refuse de lancer une soirée.
 Relancer un déploiement après avoir ajouté la base.
 
-`vercel.json` impose le réglage Next.js : sans lui, un projet Vercel réglé sur « Other » ne publie que le dossier `public`, et toutes les pages répondent 404.
+`vercel.json` impose deux réglages :
+
+- **Next.js** : sur « Other », Vercel ne publie que le dossier `public`, et toutes les pages répondent 404 ;
+- **Fluid compute** : les téléphones d'une même soirée partagent un serveur, et sont prévenus sans passer par la base.
+
+Le site et la base doivent rester dans la même région, car chaque vote fait deux allers-retours entre eux. Les deux sont à Washington (`iad1`).
+Pour gagner encore un peu : une base en Europe, et `"regions": ["cdg1"]` dans `vercel.json`.
 
 ## Stack
 
@@ -76,7 +82,7 @@ npm run typecheck
 
 ```
 app/
-├── page.tsx                  # Accueil : lancer une soirée, ou entrer un code
+├── page.tsx                  # Accueil : lancer une soirée
 ├── presentation/[code]/      # L'écran du salon
 ├── jouer/[code]/             # Le téléphone (page ouverte par le QR code)
 ├── credits/                  # D'où viennent les images
@@ -85,11 +91,11 @@ app/
 │   ├── presentation/         # Presentation (clavier, transitions), Controls
 │   ├── slides/               # SlideLayout, LobbySlide, QuestionSlide, ResultSlide, WinnerNames, FinalSlide
 │   ├── jouer/                # PhoneGame, JoinForm, VotePanel
-│   ├── accueil/              # CreateRoom, JoinWithCode
+│   ├── accueil/              # CreateRoom
 │   ├── scrap/                # Scrap : feuille déchirée, polaroids, grille d'images
 │   └── ui/                   # Button, QrCode
 ├── data/                     # Contenu à modifier
-├── lib/                      # room (règles du jeu), store (mémoire ou Redis), deck, tally, remarks, useRoom…
+├── lib/                      # room (règles du jeu), store (mémoire ou Redis), watch (prévient les appareils), deck, tally, remarks, useRoom…
 └── types/
 __tests__/
 ```
@@ -97,7 +103,8 @@ __tests__/
 ## Comment ça marche
 
 - Une présentation est une suite de slides numérotées : QR code, question 1, résultat 1, question 2… palmarès. Le serveur
-  ne retient que le numéro en cours ; l'écran et les téléphones le relisent toutes les deux secondes.
+  ne retient que le numéro en cours ; chaque appareil laisse une requête ouverte, et le serveur y répond
+  dès que quelque chose change (`lib/watch.ts` et `lib/useRoom.ts`).
 - Pendant le vote, le serveur n'envoie que le nombre de votants : personne ne peut voir la tendance.
 - Personne ne voit qui a voté pour qui, pas même l'écran.
 - Une soirée s'efface toute seule au bout de 24 heures.

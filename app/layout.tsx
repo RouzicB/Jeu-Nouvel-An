@@ -3,7 +3,6 @@ import "@fontsource/young-serif";
 import "@fontsource/covered-by-your-grace";
 import "@fontsource/courier-prime";
 import "./globals.css";
-import Providers from "./components/Providers";
 import { site } from "./data/site";
 
 export const metadata: Metadata = {
@@ -18,7 +17,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="fr">
       <body className="antialiased">
-        <Providers>{children}</Providers>
+        {children}
       </body>
     </html>
   );

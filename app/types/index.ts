@@ -87,6 +87,8 @@ export type Screen =
 /** État d'une soirée tel qu'envoyé aux navigateurs */
 export interface RoomView {
   code: string;
+  /** Numéro de la dernière modification : l'appareil le renvoie pour attendre la suivante */
+  rev: number;
   slide: number;
   slideCount: number;
   players: Player[];

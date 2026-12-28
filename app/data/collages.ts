@@ -141,7 +141,7 @@ export const collages: Record<string, Collage> = {
     fond: "lilas",
     scotch: "bleu",
     forme: "bandeau",
-    images: [{ src: "meduses", legende: "la réunion du jeudi" }, { src: "aliens" }],
+    images: [{ src: "trone", legende: "notre gourou" }, { src: "cookie", legende: "c'est moi, le goûter" }],
     resultat: { src: "macaron", legende: "où est-ce que je signe ?", cadre: "polaroid" },
   },
   gps: {

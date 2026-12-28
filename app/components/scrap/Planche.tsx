@@ -83,6 +83,12 @@ export function Piece({ cliche, place: prevue, scotch }: { cliche: Cliche; place
     return (
       <div className="pose absolute right-0 w-[108%] -translate-y-1/2 bg-white py-[calc(var(--u)*0.8)]" style={{ top: `${place.y}%` }}>
         {contenu(cliche, place)}
+        {/* Sur le bord du haut : en bas, elle toucherait les boutons */}
+        {cliche.legende && (
+          <Papier taille={2.5} className="absolute top-0 right-[10%]" style={{ transform: `translateY(-50%) rotate(${place.r}deg)` }}>
+            {cliche.legende}
+          </Papier>
+        )}
       </div>
     );
   }

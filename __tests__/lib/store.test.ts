@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { MemoryStore, RedisStore, type Store } from "@/app/lib/store";
 
-/** Faux serveur Upstash : reçoit la commande en JSON, répond { result } comme le vrai */
+/** Faux serveur Upstash : reçoit une commande, ou plusieurs sur /multi-exec, et répond { result } comme le vrai */
 function fakeUpstash() {
   const db = new Map<string, Map<string, string>>();
   const run = ([command, key, ...args]: string[]) => {
@@ -9,13 +9,18 @@ function fakeUpstash() {
     if (command !== "EXPIRE") db.set(key, hash);
     switch (command) {
       case "HGETALL": return [...hash].flat();
+      case "HGET": return hash.get(args[0]) ?? null;
+      case "HINCRBY": hash.set(args[0], String(Number(hash.get(args[0]) ?? 0) + Number(args[1]))); return Number(hash.get(args[0]));
       case "HSET": for (let i = 0; i < args.length; i += 2) hash.set(args[i], args[i + 1]); return args.length / 2;
       case "HSETNX": if (hash.has(args[0])) return 0; hash.set(args[0], args[1]); return 1;
       case "HDEL": return args.filter((f) => hash.delete(f)).length;
       default: return 1;
     }
   };
-  return jest.fn(async (_url: string, init: RequestInit) => Response.json({ result: run(JSON.parse(init.body as string)) }));
+  return jest.fn(async (url: string, init: RequestInit) => {
+    const sent = JSON.parse(init.body as string);
+    return Response.json(url.endsWith("/multi-exec") ? sent.map((command: string[]) => ({ result: run(command) })) : { result: run(sent) });
+  });
 }
 
 const stores: [string, () => Store][] = [
@@ -31,17 +36,19 @@ describe.each(stores)("stockage : %s", (_name, create) => {
   test("lire, écrire, réserver, effacer", async () => {
     const store = create();
     expect(await store.read("AAAA")).toBeNull();
-    await store.write("AAAA", { a: "1", b: "2" });
+    expect(await store.revision("AAAA")).toBe(0);
+    expect(await store.update("AAAA", { a: "1", b: "2" })).toEqual({ a: "1", b: "2", rev: "1" });
     expect(await store.claim("AAAA", "a", "9")).toBe(false);
     expect(await store.claim("AAAA", "c", "3")).toBe(true);
-    await store.remove("AAAA", ["b"]);
-    expect(await store.read("AAAA")).toEqual({ a: "1", c: "3" });
+    expect(await store.update("AAAA", { d: "4" }, ["b"])).toEqual({ a: "1", c: "3", d: "4", rev: "2" });
+    expect(await store.revision("AAAA")).toBe(2);
+    expect(await store.read("AAAA")).toEqual({ a: "1", c: "3", d: "4", rev: "2" });
   });
 });
 
 test("mémoire : la soirée s'efface une fois expirée", async () => {
   const store = new MemoryStore();
-  await store.write("AAAA", { a: "1" });
+  await store.update("AAAA", { a: "1" });
   await store.expire("AAAA", -1);
   expect(await store.read("AAAA")).toBeNull();
 });
@@ -49,4 +56,7 @@ test("mémoire : la soirée s'efface une fois expirée", async () => {
 test("Redis : une erreur de la base n'est pas avalée", async () => {
   global.fetch = jest.fn(async () => Response.json({ error: "WRONGPASS" }, { status: 401 })) as unknown as typeof fetch;
   await expect(new RedisStore("https://redis.test", "faux").read("AAAA")).rejects.toThrow("WRONGPASS");
+
+  global.fetch = jest.fn(async () => Response.json([{ result: 1 }, { error: "OOM" }])) as unknown as typeof fetch;
+  await expect(new RedisStore("https://redis.test", "jeton").update("AAAA", { a: "1" })).rejects.toThrow("OOM");
 });

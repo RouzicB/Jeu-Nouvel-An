@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { LazyMotion, MotionConfig, domAnimation } from "framer-motion";
 
-/** Seules les animations utilisées sont chargées (composants « m ») ; réduites si le système le demande */
+/** Animations de la présentation (composants « m ») ; réduites si le système le demande. Les téléphones s'en passent : leur page est plus légère. */
 export default function Providers({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <LazyMotion features={domAnimation} strict>

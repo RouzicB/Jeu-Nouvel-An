@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { call } from "../../lib/client";
 import type { Player, RoomView } from "../../types";
 
@@ -15,21 +15,32 @@ interface Props {
 
 /** Un bouton par personne ; retoucher un autre prénom change le vote */
 export default function VotePanel({ code, token, text, players, me, apply }: Props) {
-  /** Vote en cours d'envoi : affiché tout de suite, sans attendre la réponse */
-  const [sending, setSending] = useState<string | null>(null);
+  /** Choix pas encore confirmé par le serveur : affiché tout de suite, sans attendre la réponse */
+  const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const chosen = sending ?? me.vote;
+  const wanted = useRef<string | null>(null);
+  const chosen = pending ?? me.vote;
 
   const cast = async (target: string) => {
     if (target === chosen) return;
-    setSending(target);
+    navigator.vibrate?.(15);
+    setPending(target);
     setError(null);
+    // Un envoi est déjà en route : il repartira avec ce nouveau choix
+    const busy = wanted.current !== null;
+    wanted.current = target;
+    if (busy) return;
     try {
-      apply(await call<RoomView>(`/${code}/votes`, { method: "POST", body: { target }, headers: { "x-joueur": token } }));
+      let sent: string;
+      do {
+        sent = wanted.current;
+        apply(await call<RoomView>(`/${code}/votes`, { method: "POST", body: { target: sent }, headers: { "x-joueur": token }, tries: 4 }));
+      } while (wanted.current !== sent);
     } catch (e) {
       setError((e as Error).message);
     }
-    setSending(null);
+    wanted.current = null;
+    setPending(null);
   };
 
   return (
@@ -37,7 +48,7 @@ export default function VotePanel({ code, token, text, players, me, apply }: Pro
       <div>
       <h1 className="font-titre text-[1.75rem] leading-tight">{text}</h1>
       <p role="status" className="mt-3 text-sm">
-        {error ?? (me.vote && !sending ? "C'est voté. Tu peux encore changer d'avis." : "Touche un prénom pour voter.")}
+        {error ?? (chosen ? "C'est voté. Tu peux encore changer d'avis." : "Touche un prénom pour voter.")}
       </p>
       </div>
       <ul className="grid grid-cols-2 gap-2.5">
@@ -46,9 +57,8 @@ export default function VotePanel({ code, token, text, players, me, apply }: Pro
             <button
               type="button"
               aria-pressed={p.id === chosen}
-              disabled={sending !== null}
               onClick={() => cast(p.id)}
-              className="min-h-16 w-full bg-white px-3 pt-3 pb-2 text-lg leading-tight wrap-anywhere shadow-[0_1px_4px_rgb(40_25_20/0.2)] transition active:scale-[0.98] aria-pressed:bg-encre aria-pressed:text-papier"
+              className="min-h-16 w-full bg-white px-3 pt-3 pb-2 text-lg leading-tight wrap-anywhere shadow-[0_1px_4px_rgb(40_25_20/0.2)] transition-transform active:scale-[0.98] aria-pressed:bg-encre aria-pressed:text-papier"
             >
               {p.name}
               {p.id === me.id && <span className="block text-sm">(toi)</span>}

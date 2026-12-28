@@ -72,6 +72,8 @@ body {
 
 @layer base {
   button:not(:disabled) { cursor: pointer; }
+  /* Le toucher répond tout de suite : le téléphone n'attend pas un éventuel double toucher pour zoomer */
+  button, a { touch-action: manipulation; }
   :focus-visible { outline: 3px solid var(--papier); outline-offset: 2px; box-shadow: 0 0 0 7px var(--encre); }
 }
 

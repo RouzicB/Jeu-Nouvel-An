@@ -1,33 +1,37 @@
 "use client";
 
-import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { collageOf } from "../../data/collages";
 import { site } from "../../data/site";
-import { collageIdOf } from "../../lib/deck";
+import { collageIdOf, REVEAL } from "../../lib/deck";
+import { comingUp, preload } from "../../lib/preload";
 import { fr, joinNames } from "../../lib/typo";
 import { useRoom } from "../../lib/useRoom";
 import { playerStorage, store, useStored } from "../../lib/useStored";
-import type { RoomView } from "../../types";
+import type { Player, RoomView } from "../../types";
 import { Feuille, fondStyle, PhotoPolaroid, Rond } from "../scrap/Scrap";
-import { buttonClass } from "../ui/Button";
 import JoinForm from "./JoinForm";
 import VotePanel from "./VotePanel";
 
 /** Le téléphone : un prénom, puis il suit tout seul la slide affichée à l'écran */
-export default function PhoneGame({ code }: Readonly<{ code: string }>) {
+export default function PhoneGame({ code, initial = null }: Readonly<{ code: string; initial?: RoomView | null }>) {
   const token = useStored(playerStorage(code));
-  const { view, problem, apply } = useRoom(code, token);
+  const { view, problem, apply } = useRoom(code, token, initial);
+  const slide = view?.slide;
+
+  // Les images des slides suivantes arrivent pendant qu'on vote
+  useEffect(() => {
+    if (slide !== undefined) preload(comingUp(slide));
+  }, [slide]);
 
   if (problem === "missing") {
     return (
       <Shell>
-        <Message title="Soirée introuvable" text="Vérifie le code, ou scanne à nouveau le QR code à l'écran." />
-        <Link href="/" className={`${buttonClass} self-start`}>Entrer un autre code</Link>
+        <Message title="Soirée introuvable" text="Scanne à nouveau le QR code à l'écran." />
       </Shell>
     );
   }
-  if (!view) return <Shell>{problem === "offline" ? <Message title="Pas de réseau" text="On réessaie tout seul, garde cette page ouverte." /> : null}</Shell>;
+  if (!view) return <Shell view={initial ?? undefined}>{problem === "offline" ? <Message title="Pas de réseau" text="On réessaie tout seul, garde cette page ouverte." /> : null}</Shell>;
 
   return (
     <Shell view={view} offline={problem === "offline"}>
@@ -89,16 +93,26 @@ function Content({ view, token, apply }: { view: RoomView; token: string; apply:
     case "question":
       // key : une nouvelle question repart d'un panneau neuf
       return <VotePanel key={screen.number} code={view.code} token={token} text={screen.text} players={players} me={me!} apply={apply} />;
-    case "result": {
-      const elected = screen.winners.some((w) => w.id === me!.id);
-      if (screen.winners.length === 0) return <Message title="Personne n'a voté" text="Le résultat est à l'écran, et il est décevant." />;
-      return elected ? (
-        <Message title="C'est toi !" text="Le peuple a parlé. Lève la tête, tout le monde te regarde." />
-      ) : (
-        <Message title={joinNames(screen.winners.map((w) => w.name))} text="Tu l'as échappé belle. La suite arrive à l'écran." />
-      );
-    }
+    case "result":
+      return <Verdict key={screen.number} winners={screen.winners} me={me!} />;
     case "final":
       return <Message title={site.ending} text="Merci d'avoir joué. Pour les réclamations, revenez l'année prochaine." />;
   }
+}
+
+/** La télé annonce le nom la première : le téléphone fait durer le suspense aussi longtemps qu'elle */
+function Verdict({ winners, me }: { winners: Player[]; me: Player }) {
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setRevealed(true), REVEAL * 1000 + 400);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (winners.length === 0) return <Message title="Personne n'a voté" text="Le résultat est à l'écran, et il est décevant." />;
+  if (!revealed) return <Message title="Les votes sont clos" text="Regarde l'écran, ça tombe…" />;
+  return winners.some((w) => w.id === me.id) ? (
+    <Message title="C'est toi !" text="Le peuple a parlé. Lève la tête, tout le monde te regarde." />
+  ) : (
+    <Message title={joinNames(winners.map((w) => w.name))} text="Tu l'as échappé belle. La suite arrive à l'écran." />
+  );
 }

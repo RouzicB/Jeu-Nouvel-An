@@ -1,5 +1,6 @@
 import { m } from "framer-motion";
 import { collageOf } from "../../data/collages";
+import { REVEAL } from "../../lib/deck";
 import { plural } from "../../lib/typo";
 import type { Screen } from "../../types";
 import { ImageResultat, Planche } from "../scrap/Planche";
@@ -14,8 +15,6 @@ const tableau = (rows: number) => {
   const [top, space] = rows > 5 ? [50, 32] : [54, 28];
   return { top: `${top}vh`, row: `${Math.min(5.4, space / rows)}vh` };
 };
-/** Les barres se remplissent d'abord ; le nom et la blague tombent ensuite */
-const REVEAL = 1.3;
 
 export default function ResultSlide({ screen }: { screen: Extract<Screen, { kind: "result" }> }) {
   const { ranking, winners, votes } = screen;
@@ -23,6 +22,7 @@ export default function ResultSlide({ screen }: { screen: Extract<Screen, { kind
   const top = ranking.slice(0, MAX_BARS);
   const rest = ranking.length - top.length;
   const { top: cardTop, row } = tableau(top.length);
+  // Les barres se remplissent d'abord ; le nom et la blague tombent ensuite
   const appear = (delay: number) => ({ initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { delay, duration: 0.4 } });
 
   return (

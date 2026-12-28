@@ -8,13 +8,14 @@ import { collageOf, collages } from "../../data/collages";
 import sizes from "../../data/scrap-sizes.json";
 import { call } from "../../lib/client";
 import { collageIdOf } from "../../lib/deck";
+import { preload } from "../../lib/preload";
 import { useRoom } from "../../lib/useRoom";
 import { hostStorage, useStored } from "../../lib/useStored";
 import FinalSlide from "../slides/FinalSlide";
 import LobbySlide from "../slides/LobbySlide";
 import QuestionSlide from "../slides/QuestionSlide";
 import ResultSlide from "../slides/ResultSlide";
-import { fondStyle, scrapUrl } from "../scrap/Scrap";
+import { fondStyle } from "../scrap/Scrap";
 import { buttonClass } from "../ui/Button";
 import Controls from "./Controls";
 
@@ -23,6 +24,8 @@ interface Props {
   /** Adresse à taper à la main, à côté du QR code */
   address: string;
   qr: ReactNode;
+  /** L'état de la soirée arrivé avec la page ; null si elle n'existe pas */
+  initial: RoomView | null;
 }
 
 const FORWARD = ["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"];
@@ -32,9 +35,9 @@ const BACK = ["ArrowLeft", "ArrowUp", "PageUp", "Backspace"];
  * L'écran du salon. Flèches, espace ou télécommande de présentation pour avancer, F pour le plein écran.
  * Seul le navigateur qui a créé la soirée a la clé ; ouvert ailleurs, le même lien donne un écran qui suit sans commander.
  */
-export default function Presentation({ code, address, qr }: Readonly<Props>) {
+export default function Presentation({ code, address, qr, initial }: Readonly<Props>) {
   const hostKey = useStored(hostStorage(code));
-  const { view, problem, apply } = useRoom(code, null);
+  const { view, problem, apply } = useRoom(code, null, initial);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
   const slide = view?.slide;
@@ -45,7 +48,7 @@ export default function Presentation({ code, address, qr }: Readonly<Props>) {
       if (!hostKey || busy.current) return;
       busy.current = true;
       try {
-        apply(await call<RoomView>(path, { method, body, headers: { "x-regie": hostKey } }));
+        apply(await call<RoomView>(path, { method, body, headers: { "x-regie": hostKey }, tries: 3 }));
         setError(null);
       } catch (e) {
         setError((e as Error).message);
@@ -82,7 +85,7 @@ export default function Presentation({ code, address, qr }: Readonly<Props>) {
 
   // Tous les collages sont chargés pendant que les invités s'inscrivent : aucune image n'apparaît en retard
   useEffect(() => {
-    const id = window.setTimeout(() => (Object.keys(sizes) as ScrapName[]).forEach((name) => (new Image().src = scrapUrl(name))), 1500);
+    const id = window.setTimeout(() => preload(Object.keys(sizes) as ScrapName[]), 1500);
     return () => window.clearTimeout(id);
   }, []);
 

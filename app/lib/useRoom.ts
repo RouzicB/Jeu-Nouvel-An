@@ -2,61 +2,82 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomView } from "../types";
-import { ApiError, call } from "./client";
+import { ApiError, call, pause } from "./client";
 
-const EVERY = 2000;
+/** Le serveur garde la requête 8 s au plus : sans réponse à 12 s, le Wi-Fi l'a perdue */
+const PATIENCE = 12_000;
+/** Écart minimal entre deux requêtes, pour regrouper une rafale de votes */
+const GAP = 100;
 
 /**
- * Suit la soirée : relit son état toutes les deux secondes (plus simple et plus solide qu'une connexion permanente
- * sur un Wi-Fi de fête, et compatible avec Vercel). En pause quand le téléphone est en veille.
+ * Suit la soirée en direct : une requête reste ouverte, le serveur y répond dès que quelque chose change, et on redemande la suite.
+ * Aussi rapide qu'une connexion permanente, mais plus solide sur un Wi-Fi de fête : une requête perdue est simplement refaite.
+ * En pause quand le téléphone est en veille.
+ *
  * `token` : undefined tant qu'on ne sait pas encore si cette personne a déjà rejoint.
+ * `initial` : l'état arrivé avec la page, vu par quelqu'un qui n'a pas rejoint.
  */
-export function useRoom(code: string, token: string | null | undefined) {
-  const [view, setView] = useState<RoomView | null>(null);
+export function useRoom(code: string, token: string | null | undefined, initial: RoomView | null = null) {
+  const [latest, setLatest] = useState<RoomView | null>(null);
   const [problem, setProblem] = useState<"missing" | "offline" | null>(null);
-  /** Augmente à chaque action : une lecture partie avant l'action est périmée, on l'ignore */
-  const epoch = useRef(0);
+  /** La modification affichée */
+  const rev = useRef<number | undefined>(undefined);
+  const start = initial?.rev;
 
-  /** État renvoyé par une action (vote, changement de slide) : affiché tout de suite */
+  /** Affiche un état, sauf s'il est plus vieux que celui à l'écran : les réponses peuvent se croiser */
   const apply = useCallback((next: RoomView) => {
-    epoch.current++;
-    setView(next);
     setProblem(null);
+    if (rev.current !== undefined && next.rev < rev.current) return;
+    rev.current = next.rev;
+    setLatest(next);
   }, []);
 
   useEffect(() => {
     if (token === undefined) return;
-    let stopped = false;
-    let timer = 0;
-    const tick = async () => {
-      window.clearTimeout(timer);
-      const started = epoch.current;
-      try {
-        const next = await call<RoomView>(`/${code}`, { headers: token ? { "x-joueur": token } : {} });
-        if (stopped) return;
-        if (started === epoch.current) {
-          setView(next);
-          setProblem(null);
-        }
-      } catch (error) {
-        if (stopped) return;
-        if (error instanceof ApiError && error.status === 404) return setProblem("missing");
-        setProblem("offline");
-      }
-      window.clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(tick, EVERY);
-    };
-    const onVisible = () => {
-      if (!document.hidden) void tick();
-    };
-    void tick();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [code, token]);
+    // Avec un jeton, l'état arrivé avec la page ne suffit pas : la première réponse doit venir tout de suite
+    rev.current = token === null ? start : undefined;
+    let request = new AbortController();
 
-  return { view, problem, apply };
+    const follow = async () => {
+      request.abort();
+      request = new AbortController();
+      const { signal } = request;
+      let failures = 0;
+      while (!signal.aborted && !document.hidden) {
+        const since = rev.current;
+        const started = Date.now();
+        try {
+          const next = await call<RoomView>(`/${code}${since === undefined ? "" : `?depuis=${since}`}`, {
+            headers: token ? { "x-joueur": token } : {},
+            timeout: PATIENCE,
+            signal,
+          });
+          if (signal.aborted) return;
+          failures = 0;
+          if (next.rev === rev.current) setProblem(null);
+          else apply(next);
+          await pause(GAP - (Date.now() - started));
+        } catch (error) {
+          if (signal.aborted) return;
+          if (error instanceof ApiError && error.status === 404) return setProblem("missing");
+          // Un raté isolé passe inaperçu
+          if (++failures > 1) setProblem("offline");
+          await pause(Math.min(failures * 500, 2000));
+        }
+      }
+    };
+    const resume = () => {
+      if (!document.hidden) void follow();
+    };
+    void follow();
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      request.abort();
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+    };
+  }, [code, token, start, apply]);
+
+  return { view: latest ?? (token === null ? initial : null), problem, apply };
 }

@@ -2,6 +2,8 @@
 import { questions } from "@/app/data/questions";
 import { slideCount } from "@/app/lib/deck";
 import { createRoom, getView, join, kick, setSlide, vote } from "@/app/lib/room";
+import { getStore } from "@/app/lib/store";
+import { nextChange } from "@/app/lib/watch";
 
 async function party(...names: string[]) {
   const { code, hostKey } = await createRoom();
@@ -76,4 +78,56 @@ test("prénoms : doublons, vides et trop longs refusés", async () => {
 
 test("soirée inconnue", async () => {
   await expect(getView("ZZZZZ", null)).rejects.toMatchObject({ status: 404 });
+});
+
+/** Vrai si la promesse est encore en attente après `ms` */
+const stillWaiting = (promise: Promise<unknown>, ms: number) =>
+  Promise.race([promise.then(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(true), ms))]);
+
+describe("en direct", () => {
+  test("un appareil à jour attend, puis reçoit le changement aussitôt", async () => {
+    const { code, hostKey, guests: [alice] } = await party("Alice");
+    const { rev } = await getView(code, alice.token);
+    const waiting = getView(code, alice.token, rev);
+    expect(await stillWaiting(waiting, 50)).toBe(true);
+    const started = Date.now();
+    await setSlide(code, hostKey, 1);
+    expect((await waiting).slide).toBe(1);
+    expect(Date.now() - started).toBeLessThan(100);
+  });
+
+  test("un appareil en retard est servi sans attendre", async () => {
+    const { code, hostKey, guests: [alice] } = await party("Alice");
+    const { rev } = await getView(code, alice.token);
+    await setSlide(code, hostKey, 1);
+    expect((await getView(code, alice.token, rev)).slide).toBe(1);
+  });
+
+  test("un vote réveille la télé, pas les autres téléphones", async () => {
+    const { code, hostKey, guests: [alice, bob] } = await party("Alice", "Bob");
+    const { rev } = await setSlide(code, hostKey, 1);
+    const leave = new AbortController();
+    const tv = getView(code, null, rev);
+    const phone = getView(code, bob.token, rev, leave.signal);
+    await vote(code, alice.token, bob.id);
+    expect((await tv).screen).toMatchObject({ voted: 1 });
+    expect(await stillWaiting(phone, 400)).toBe(true);
+    leave.abort();
+    await phone;
+  });
+
+  test("changement fait par un autre serveur : la ronde le trouve", async () => {
+    const { code, guests: [alice] } = await party("Alice");
+    const { rev } = await getView(code, alice.token);
+    const waiting = getView(code, alice.token, rev);
+    // Écrit directement dans la base, sans prévenir ce serveur
+    await getStore().update(code, { slide: "1" });
+    expect((await waiting).slide).toBe(1);
+  });
+
+  test("rien ne bouge : l'attente se termine d'elle-même", async () => {
+    const { code } = await party("Alice");
+    const fields = (await getStore().read(code))!;
+    expect(await nextChange(code, fields, () => true, 30)).toBeNull();
+  });
 });

@@ -5,13 +5,20 @@
  * - En local : la mémoire du serveur, rien à installer.
  * - Sur Vercel : une base Redis (Upstash), car les requêtes y sont réparties entre plusieurs serveurs sans mémoire commune.
  */
+export type Fields = Record<string, string>;
+
+/** Champ « rev » : le numéro de la dernière modification. Un appareil sait ainsi s'il est à jour. */
+export const revisionOf = (fields: Fields) => Number(fields.rev ?? 0);
+
 export interface Store {
   /** Tous les champs, ou null si la soirée n'existe pas (ou plus) */
-  read(code: string): Promise<Record<string, string> | null>;
-  write(code: string, fields: Record<string, string>): Promise<void>;
+  read(code: string): Promise<Fields | null>;
+  /** Seulement le numéro de la dernière modification */
+  revision(code: string): Promise<number>;
+  /** Écrit et efface des champs, passe au numéro suivant, et rend tous les champs : un seul aller-retour */
+  update(code: string, set: Fields, remove?: string[]): Promise<Fields>;
   /** Écrit le champ seulement s'il est libre ; false s'il était déjà pris */
   claim(code: string, field: string, value: string): Promise<boolean>;
-  remove(code: string, fields: string[]): Promise<void>;
   /** Programme l'effacement de la soirée */
   expire(code: string, seconds: number): Promise<void>;
 }
@@ -39,9 +46,16 @@ export class MemoryStore implements Store {
     return room ? Object.fromEntries(room.fields) : null;
   }
 
-  async write(code: string, fields: Record<string, string>) {
-    const room = this.open(code);
-    for (const [field, value] of Object.entries(fields)) room.fields.set(field, value);
+  async revision(code: string) {
+    return Number(this.room(code)?.fields.get("rev") ?? 0);
+  }
+
+  async update(code: string, set: Fields, remove: string[] = []) {
+    const { fields } = this.open(code);
+    for (const field of remove) fields.delete(field);
+    for (const [field, value] of Object.entries(set)) fields.set(field, value);
+    fields.set("rev", String(Number(fields.get("rev") ?? 0) + 1));
+    return Object.fromEntries(fields);
   }
 
   async claim(code: string, field: string, value: string) {
@@ -51,56 +65,76 @@ export class MemoryStore implements Store {
     return true;
   }
 
-  async remove(code: string, fields: string[]) {
-    const room = this.room(code);
-    for (const field of fields) room?.fields.delete(field);
-  }
-
   async expire(code: string, seconds: number) {
     this.open(code).until = Date.now() + seconds * 1000;
   }
 }
 
-/** Redis par son API HTTP (Upstash) : aucune dépendance, une commande par requête */
+type Command = (string | number)[];
+
+/** Réponse à plat d'HGETALL : [champ, valeur, champ, valeur…] */
+function toFields(flat: string[]): Fields {
+  const fields: Fields = {};
+  for (let i = 0; i < flat.length; i += 2) fields[flat[i]] = flat[i + 1];
+  return fields;
+}
+
+/** Redis par son API HTTP (Upstash) : aucune dépendance */
 export class RedisStore implements Store {
   constructor(
     private url: string,
     private token: string,
   ) {}
 
-  private async run<T>(...command: (string | number)[]): Promise<T> {
-    const res = await fetch(this.url, {
+  private async post<T>(path: string, body: unknown): Promise<T> {
+    const res = await fetch(this.url.replace(/\/$/, "") + path, {
       method: "POST",
       headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(command),
+      body: JSON.stringify(body),
       cache: "no-store",
     });
-    const data = (await res.json()) as { result: T; error?: string };
-    if (!res.ok || data.error) throw new Error(`Redis ${command[0]} : ${data.error ?? res.status}`);
-    return data.result;
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(`Redis : ${data.error ?? res.status}`);
+    return data as T;
+  }
+
+  private async run<T>(...command: Command): Promise<T> {
+    return (await this.post<{ result: T }>("", command)).result;
+  }
+
+  /** Plusieurs commandes d'un bloc : rien ne peut s'intercaler. Rend la réponse de la dernière. */
+  private async together<T>(...commands: Command[]): Promise<T> {
+    const answers = await this.post<{ result: T; error?: string }[]>("/multi-exec", commands);
+    const failed = answers.find((a) => a.error);
+    if (failed) throw new Error(`Redis : ${failed.error}`);
+    return answers[answers.length - 1].result;
   }
 
   private key = (code: string) => `soiree:${code}`;
 
   async read(code: string) {
-    // Réponse à plat : [champ, valeur, champ, valeur…]
     const flat = await this.run<string[]>("HGETALL", this.key(code));
-    if (flat.length === 0) return null;
-    const fields: Record<string, string> = {};
-    for (let i = 0; i < flat.length; i += 2) fields[flat[i]] = flat[i + 1];
-    return fields;
+    return flat.length > 0 ? toFields(flat) : null;
   }
 
-  async write(code: string, fields: Record<string, string>) {
-    await this.run("HSET", this.key(code), ...Object.entries(fields).flat());
+  async revision(code: string) {
+    return Number((await this.run<string | null>("HGET", this.key(code), "rev")) ?? 0);
+  }
+
+  async update(code: string, set: Fields, remove: string[] = []) {
+    const key = this.key(code);
+    return toFields(
+      await this.together<string[]>(
+        ...(remove.length > 0 ? [["HDEL", key, ...remove]] : []),
+        ["HSET", key, ...Object.entries(set).flat()],
+        ["HINCRBY", key, "rev", 1],
+        ["HGETALL", key],
+      ),
+    );
   }
 
   async claim(code: string, field: string, value: string) {
     return (await this.run<number>("HSETNX", this.key(code), field, value)) === 1;
-  }
-
-  async remove(code: string, fields: string[]) {
-    if (fields.length > 0) await this.run("HDEL", this.key(code), ...fields);
   }
 
   async expire(code: string, seconds: number) {
@@ -109,14 +143,14 @@ export class RedisStore implements Store {
 }
 
 // Sur globalThis : chaque route de l'API est un module à part, mais toutes doivent partager les mêmes soirées
-const shared = globalThis as typeof globalThis & { soirees?: Store };
+const shared = globalThis as typeof globalThis & { base?: Store };
 
 export function getStore(): Store {
-  if (shared.soirees) return shared.soirees;
+  if (shared.base) return shared.base;
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) return (shared.soirees = new RedisStore(url, token));
+  if (url && token) return (shared.base = new RedisStore(url, token));
   // Mieux vaut refuser que perdre des votes en silence au milieu de la soirée
   if (process.env.VERCEL) throw new Error("Base Redis manquante : renseigner KV_REST_API_URL et KV_REST_API_TOKEN (voir README).");
-  return (shared.soirees = new MemoryStore());
+  return (shared.base = new MemoryStore());
 }
