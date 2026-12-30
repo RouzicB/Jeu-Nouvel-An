@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { collageOf } from "../../data/collages";
+import { collageOf, trophee } from "../../data/collages";
 import { site } from "../../data/site";
 import { collageIdOf, REVEAL } from "../../lib/deck";
 import { comingUp, preload } from "../../lib/preload";
 import { fr, joinNames } from "../../lib/typo";
 import { useRoom } from "../../lib/useRoom";
 import { playerStorage, store, useStored } from "../../lib/useStored";
-import type { Player, RoomView, Screen } from "../../types";
+import type { Player, RoomView } from "../../types";
 import { Feuille, fondStyle, PhotoPolaroid, Rond } from "../scrap/Scrap";
 import Avatar from "../ui/Avatar";
 import JoinForm from "./JoinForm";
@@ -51,10 +51,16 @@ export default function PhoneGame({ code, initial = null }: Readonly<{ code: str
   );
 }
 
+/** La palme de la soirée, si elle revient à la personne qui tient ce téléphone */
+function palmeOf({ screen, me }: RoomView) {
+  const champions = screen.kind === "final" ? screen.champions : null;
+  return me && champions?.ids.includes(me.id) ? champions : null;
+}
+
 function Shell({ view, offline, children }: { view?: RoomView; offline?: boolean; children: ReactNode }) {
   const collage = collageOf(view ? collageIdOf(view.screen) : "accueil");
   const voting = view?.me && view.screen.kind === "question";
-  const cliche = view?.screen.kind === "result" ? collage.resultat : collage.images[0];
+  const cliche = view && palmeOf(view) ? trophee : view?.screen.kind === "result" ? collage.resultat : collage.images[0];
   return (
     <main style={fondStyle(collage.fond)} className="flex min-h-dvh flex-col overflow-x-clip">
       <header className="flex items-center justify-between gap-3 p-4">
@@ -93,6 +99,7 @@ function Message({ title, text }: { title: string; text: string }) {
 
 function Content({ view, token, apply }: { view: RoomView; token: string; apply: (view: RoomView) => void }) {
   const { screen, me, players } = view;
+  const palme = palmeOf(view);
   switch (screen.kind) {
     case "lobby":
       return <Message title={`C'est bon, ${me!.name} !`} text="Garde cette page ouverte : la première question arrive bientôt." />;
@@ -102,17 +109,15 @@ function Content({ view, token, apply }: { view: RoomView; token: string; apply:
     case "result":
       return <Verdict key={screen.number} winners={screen.winners} me={me!} />;
     case "final":
-      if (screen.champions?.ids.includes(me!.id)) return <Palme screen={screen} champions={screen.champions} players={players} me={me!} />;
+      if (palme) return <Palme palme={palme} total={screen.prizes.length} players={players} me={me!} />;
       return <Message title={site.ending} text="Merci d'avoir joué. Pour les réclamations, revenez l'année prochaine." />;
   }
 }
 
-type Final = Extract<Screen, { kind: "final" }>;
-
 /** Le mot de la fin, seulement pour qui a gagné le plus de questions */
-function Palme({ screen, champions, players, me }: { screen: Final; champions: NonNullable<Final["champions"]>; players: Player[]; me: Player }) {
-  const others = players.filter((p) => p.id !== me.id && champions.ids.includes(p.id));
-  const score = `${champions.count} prix sur ${screen.prizes.length}`;
+function Palme({ palme, total, players, me }: { palme: NonNullable<ReturnType<typeof palmeOf>>; total: number; players: Player[]; me: Player }) {
+  const others = players.filter((p) => p.id !== me.id && palme.ids.includes(p.id));
+  const score = `${palme.count} prix sur ${total}`;
   return (
     <Message
       title="La palme, c'est toi !"

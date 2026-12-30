@@ -1,4 +1,4 @@
-import type { Collage } from "../types";
+import type { Cliche, Collage } from "../types";
 
 /**
  * Les images de chaque question (clé = identifiant de la question dans questions.ts), de l'accueil et du palmarès.
@@ -209,6 +209,9 @@ export const collages: Record<string, Collage> = {
     resultat: { src: "gatsby", cadre: "polaroid" },
   },
 };
+
+/** À la fin, seulement sur le téléphone de qui a gagné le plus de questions */
+export const trophee: Cliche = { src: "trophee", legende: "tu l'as bien mérité" };
 
 /** Une question ajoutée sans collage prend celui de la dernière */
 export const collageOf = (id: string): Collage => collages[id] ?? collages.histoire;

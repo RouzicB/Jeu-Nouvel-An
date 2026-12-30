@@ -161,10 +161,13 @@ describe("fin de partie : un mot pour qui a gagné le plus de questions", () => 
   const ending = (ids: string[]) =>
     playing(async () => {}, { ...joined, screen: { kind: "final", prizes, champions: { ids, names: "peu importe", count: 7 } } });
 
-  test("la palme, avec le score", async () => {
+  const photo = () => document.querySelector('img[src*="trophee"]');
+
+  test("la palme, avec le trophée et le score", async () => {
     ending(["a"]);
     expect(await screen.findByRole("heading", { name: /La palme, c.est toi/ })).toBeInTheDocument();
     expect(screen.getByText(/^7 prix sur 21/)).toBeInTheDocument();
+    expect(photo()).toBeInTheDocument();
   });
 
   test("à égalité, l'autre est cité", async () => {
@@ -176,5 +179,6 @@ describe("fin de partie : un mot pour qui a gagné le plus de questions", () => 
     ending(["b"]);
     expect(await screen.findByRole("heading", { name: /Bonne année/ })).toBeInTheDocument();
     expect(screen.queryByText(/La palme/)).not.toBeInTheDocument();
+    expect(photo()).not.toBeInTheDocument();
   });
 });

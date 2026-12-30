@@ -39,6 +39,7 @@ export const memes: { title: string; from?: string }[] = [
   { title: "Jeff, « Absolute cinema »", from: "Marvel Rivals" },
   { title: "Leonardo DiCaprio trinque", from: "Gatsby le Magnifique" },
   { title: "Patrick et sa bonbonne d'eau", from: "Bob l'éponge" },
+  { title: "Patrick coiffé d'un trophée", from: "Bob l'éponge" },
   { title: "La radio du cerveau mal rangé" },
   { title: "Jean-Luc Mélenchon au nœud rose" },
   { title: "Capitaine Krabs en jean", from: "Bob l'éponge" },

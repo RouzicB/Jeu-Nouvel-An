@@ -1,4 +1,4 @@
-import { collageOf, collages } from "../data/collages";
+import { collageOf, collages, trophee } from "../data/collages";
 import { questions } from "../data/questions";
 import type { ScrapName } from "../types";
 import { slideAt } from "./deck";
@@ -22,6 +22,8 @@ export function comingUp(slide: number): ScrapName[] {
   return [slide + 1, slide + 2].flatMap((s): ScrapName[] => {
     const ref = slideAt(s, questions.length);
     const collage = "index" in ref ? collageOf(questions[ref.index].id) : collages.final;
-    return [`fond-${collage.fond}`, `scotch-${collage.scotch}`, ref.kind === "result" ? collage.resultat.src : collage.images[0].src];
+    const images: ScrapName[] = [`fond-${collage.fond}`, `scotch-${collage.scotch}`, ref.kind === "result" ? collage.resultat.src : collage.images[0].src];
+    // Personne ne sait encore à qui ira le trophée : tout le monde le charge
+    return ref.kind === "final" ? [...images, trophee.src] : images;
   });
 }
