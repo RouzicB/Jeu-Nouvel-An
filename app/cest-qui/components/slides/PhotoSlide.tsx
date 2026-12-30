@@ -62,7 +62,7 @@ export default function PhotoSlide({ view, screen, skew, qr }: Props) {
               {film && !searching && <Film src={film} />}
               {image === null && (
                 <p className="grid size-full place-items-center p-[2vw] text-center text-salon">
-                  Cette photo est restée dans l&apos;album de l&apos;ordinateur, ou du navigateur, qui a lancé la partie.
+                  Ce navigateur n&apos;a pas accès à cette photo. Affiche la partie sur l&apos;ordinateur qui l&apos;a lancée.
                 </p>
               )}
             </div>

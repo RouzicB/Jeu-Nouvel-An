@@ -17,8 +17,15 @@ Après la réponse, la vidéo se lance à la place de l'image, en entier et avec
 Les téléphones récents filment souvent en HEVC (H.265) : Chrome et Edge le lisent si l'ordinateur sait le faire, Firefox pas toujours.
 Préparer l'album suffit à le vérifier : une vidéo illisible y est refusée.
 
-Les photos et les vidéos restent **dans ce navigateur, à cette adresse** : elles ne sont jamais envoyées au serveur, et les retrouver demande d'ouvrir
-le même navigateur, sur le même ordinateur, à la même adresse : `localhost:3000`, l'ancien `localhost:3001` et le site en ligne ont chacun leur album.
+### Où sont les photos ?
+
+- **En ligne**, si le site est réglé pour (voir « Mettre en ligne » dans la [notice du site](../../README.md)) : dans Vercel Blob, en privé.
+  La page des photos demande alors le mot de passe `ALBUM_PASSWORD`, une fois par navigateur : sans lui, un invité curieux verrait les réponses.
+  L'album se prépare sur un ordinateur et se joue sur un autre. Celui qui lance la partie télécharge tout pendant que les gens s'inscrivent :
+  attendre que « Les photos arrivent… » disparaisse, et plus rien ne dépend du réseau.
+- **Sinon, dans ce navigateur, à cette adresse** : rien n'est envoyé, et il faut rouvrir le même navigateur, sur le même ordinateur, à la même adresse.
+  Une fois le site réglé, la page propose de mettre en ligne les photos qui n'étaient que là.
+
 Les photos d'iPhone en `.HEIC` sont à enregistrer en JPEG d'abord.
 
 « Essayer avec des mèmes » lance une partie de huit images, sans rien préparer.
@@ -64,4 +71,6 @@ Les mèmes appartiennent à leurs auteurs : garder le dépôt et le site privés
 - Le temps de jeu est tenu par le serveur : la photo s'arrête à l'instant du buzz et reprend au même endroit après un « faux », même si on recharge l'écran.
 - Les téléphones ne reçoivent ni la photo, ni son nom avant la réponse : impossible de tricher.
 - Chaque appareil laisse une requête ouverte, et le serveur y répond dès que quelque chose change (`lib/watch.ts` et `lib/useRoom.ts`).
-- Une partie s'efface toute seule au bout de 24 heures, photos de profil comprises. L'album, lui, reste.
+- Les fichiers de l'album ne passent pas par le serveur du site : il signe des liens temporaires, et le navigateur envoie ou lit directement chez Vercel
+  (`lib/album-serveur.ts` et `lib/en-ligne.ts`). La liste des noms est dans la base Redis.
+- Une partie s'efface toute seule au bout de 24 heures, photos de profil comprises. L'album, lui, reste jusqu'à « Tout retirer ».

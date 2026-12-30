@@ -5,6 +5,8 @@ import { useCallback, useSyncExternalStore } from "react";
 /** Clés gardées dans le navigateur, par partie : un téléphone qui se rallume retrouve sa place */
 export const hostStorage = (code: string) => `cestqui-regie-${code}`;
 export const playerStorage = (code: string) => `cestqui-joueur-${code}`;
+/** Les photos d'une partie lancée d'ici, à télécharger d'avance si l'album est en ligne */
+export const deckStorage = (code: string) => `cestqui-photos-${code}`;
 /** Durée choisie pour les photos, commune à toutes les parties */
 export const durationStorage = "cestqui-duree";
 

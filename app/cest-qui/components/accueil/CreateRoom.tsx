@@ -11,7 +11,9 @@ const lien = "min-h-11 underline underline-offset-4 disabled:opacity-50";
 
 /** Lancer la partie si l'album est prêt, sinon le préparer ; et une série d'essai, pour voir */
 export default function CreateRoom() {
-  const album = useAlbum();
+  const found = useAlbum();
+  const album = found?.cards;
+  const locked = found?.session.status === "locked";
   const { launch, busy, error } = useLaunch();
   const ready = album && album.length > 0 && album.every((c) => c.name.trim());
 
@@ -21,7 +23,7 @@ export default function CreateRoom() {
       {ready ? (
         <Button onClick={() => launch(album)} disabled={busy}>{busy ? "On prépare la salle…" : `Lancer la partie (${plural(album.length, "photo")})`}</Button>
       ) : (
-        <Link href="/cest-qui/photos" className={buttonClass}>{album?.length ? "Finir de préparer les photos" : "Choisir les photos"}</Link>
+        <Link href="/cest-qui/photos" className={buttonClass}>{locked ? "Ouvrir l'album" : album?.length ? "Finir de préparer les photos" : "Choisir les photos"}</Link>
       )}
       <div className="flex flex-wrap gap-x-6">
         {ready && <Link href="/cest-qui/photos" className={`${lien} inline-flex items-center`}>Modifier les photos</Link>}

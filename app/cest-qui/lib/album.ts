@@ -1,62 +1,36 @@
 "use client";
 
-import { useMemo } from "react";
 import type { CarteAlbum } from "../types";
+import { cardsIn, dropCopies, editCards, HERE, ONLINE, saveCopies, useCards, videoKey } from "./copies";
 import { toJpeg } from "./draw";
-import { read, store, useStored } from "./useStored";
+import { isOnline, save, upload, useSession, type Session } from "./en-ligne";
+import { imageFile } from "./fichiers";
 import { isVideo, keyFrame } from "./video";
 
 /**
- * L'album : les photos et les vidéos à deviner. Elles restent dans le navigateur de l'ordinateur qui présente, rien n'est envoyé au serveur.
- * - la liste (identifiants et noms, dans l'ordre du jeu) dans localStorage ;
- * - les images, bien plus lourdes, dans IndexedDB. Une vidéo y a deux entrées : elle-même, telle quelle, et son image à deviner.
+ * L'album : les photos et les vidéos à deviner. Il est en ligne si le site est réglé pour (en-ligne.ts), sinon dans ce navigateur (copies.ts).
+ * Dans les deux cas, une photo ajoutée est d'abord gardée ici ; en ligne, sendAll l'envoie ensuite.
  */
-const LIST = "cestqui-album";
-const BASE = "cestqui";
-const IMAGES = "photos";
-
-function parse(raw: string | null | undefined): CarteAlbum[] {
-  try {
-    return raw ? (JSON.parse(raw) as CarteAlbum[]) : [];
-  } catch {
-    return [];
-  }
+export interface Album {
+  session: Session;
+  /** Toutes les photos, dans l'ordre du jeu */
+  cards: CarteAlbum[];
+  /** Parmi elles, combien attendent encore d'être mises en ligne */
+  waiting: number;
 }
 
-/** Les photos de l'album ; undefined tant que la page n'est pas prise en main par React */
-export function useAlbum(): CarteAlbum[] | undefined {
-  const raw = useStored(LIST);
-  return useMemo(() => (raw === undefined ? undefined : parse(raw)), [raw]);
+/** undefined tant qu'on ne sait pas où est l'album */
+export function useAlbum(): Album | undefined {
+  const session = useSession();
+  const here = useCards(HERE);
+  const online = useCards(ONLINE);
+  if (!session || !here || !online) return undefined;
+  if (session.status === "local") return { session, cards: here, waiting: 0 };
+  if (session.status === "open") return { session, cards: [...online, ...here], waiting: here.length };
+  return { session, cards: [], waiting: 0 };
 }
 
-/** Relit la liste juste avant de l'écrire : plusieurs photos peuvent arriver en même temps */
-const edit = (change: (list: CarteAlbum[]) => CarteAlbum[]) => store(LIST, JSON.stringify(change(parse(read(LIST)))));
-
-let base: Promise<IDBDatabase> | undefined;
-const open = () =>
-  (base ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(BASE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(IMAGES);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => {
-      base = undefined;
-      reject(request.error);
-    };
-  }));
-
-async function run<T>(mode: IDBTransactionMode, action: (images: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const transaction = (await open()).transaction(IMAGES, mode);
-  const request = action(transaction.objectStore(IMAGES));
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve(request.result);
-    transaction.onerror = transaction.onabort = () => reject(transaction.error);
-  });
-}
-
-const videoKey = (id: string) => `${id}-video`;
-
-export const readImage = (id: string) => run<Blob | undefined>("readonly", (images) => images.get(id) as IDBRequest<Blob | undefined>);
-export const readVideo = (id: string) => readImage(videoKey(id));
+const inHere = (id: string) => cardsIn(HERE).some((c) => c.id === id);
 
 /** « Emma Watson.jpg » donne le nom ; « IMG_2041.jpg » ou « capture d'écran (3).png » n'apprennent rien */
 export function guessName(fileName: string): string {
@@ -88,15 +62,11 @@ export async function addPhotos(files: File[], onStep?: (done: number) => void):
       const name = guessName(file.name);
       if (isVideo(file)) {
         const { image, at } = await keyFrame(file);
-        await run("readwrite", (images) => {
-          images.put(file, videoKey(id));
-          return images.put(image, id);
-        });
-        edit((list) => [...list, { id, name, at }]);
+        await saveCopies([[videoKey(id), file], [id, image]]);
+        editCards(HERE, (cards) => [...cards, { id, name, at }]);
       } else {
-        const image = await shrink(file);
-        await run("readwrite", (images) => images.put(image, id));
-        edit((list) => [...list, { id, name }]);
+        await saveCopies([[id, await shrink(file)]]);
+        editCards(HERE, (cards) => [...cards, { id, name }]);
       }
     } catch {
       refused.push(file);
@@ -106,34 +76,68 @@ export async function addPhotos(files: File[], onStep?: (done: number) => void):
   return refused;
 }
 
+const change = (id: string, changes: Partial<CarteAlbum>) => editCards(inHere(id) ? HERE : ONLINE, (cards) => cards.map((c) => (c.id === id ? { ...c, ...changes } : c)));
+
 /** Change l'image à deviner d'une vidéo */
 export async function setKeyImage(id: string, image: Blob, at: number) {
-  await run("readwrite", (images) => images.put(image, id));
-  edit((list) => list.map((c) => (c.id === id ? { ...c, at } : c)));
+  if (!inHere(id)) await upload(imageFile({ id, at }), image, "image/jpeg");
+  await saveCopies([[id, image]]);
+  change(id, { at });
+  if (!inHere(id)) await save(`/cartes/${id}`, "PUT", { name: cardsIn(ONLINE).find((c) => c.id === id)?.name, at });
 }
 
-export const renamePhoto = (id: string, name: string) => edit((list) => list.map((c) => (c.id === id ? { ...c, name } : c)));
+/** Les noms partent en ligne quand on arrête d'écrire, pas à chaque lettre */
+const TYPING = 500;
+const typing = new Map<string, ReturnType<typeof setTimeout>>();
+
+function sendName(id: string, leaving = false) {
+  clearTimeout(typing.get(id));
+  if (!typing.delete(id)) return;
+  const card = cardsIn(ONLINE).find((c) => c.id === id);
+  if (card) void save(`/cartes/${id}`, "PATCH", { name: card.name }, leaving);
+}
+
+// Page fermée en pleine frappe : le nom part quand même
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => [...typing.keys()].forEach((id) => sendName(id, true)));
+
+export function renamePhoto(id: string, name: string) {
+  change(id, { name });
+  if (inHere(id)) return;
+  clearTimeout(typing.get(id));
+  typing.set(id, setTimeout(() => sendName(id), TYPING));
+}
 
 export async function removePhoto(id: string) {
-  edit((list) => list.filter((c) => c.id !== id));
-  await run("readwrite", (images) => {
-    images.delete(videoKey(id));
-    return images.delete(id);
-  });
+  const local = inHere(id);
+  clearTimeout(typing.get(id));
+  typing.delete(id);
+  editCards(local ? HERE : ONLINE, (cards) => cards.filter((c) => c.id !== id));
+  await dropCopies([id, videoKey(id)]);
+  if (!local) await save(`/cartes/${id}`, "DELETE");
 }
 
 export async function emptyAlbum() {
-  edit(() => []);
-  await run("readwrite", (images) => images.clear());
+  const online = isOnline();
+  const ids = [...cardsIn(HERE), ...(online ? cardsIn(ONLINE) : [])].map((c) => c.id);
+  editCards(HERE, () => []);
+  if (online) editCards(ONLINE, () => []);
+  if (ids.length > 0) await dropCopies(ids.flatMap((id) => [id, videoKey(id)]));
+  if (online) await save("", "DELETE");
 }
 
 /** Bat les photos comme un jeu de cartes */
-export const shuffleAlbum = () =>
-  edit((list) => {
-    const deck = [...list];
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
-    return deck;
-  });
+function shuffled(cards: CarteAlbum[]) {
+  const deck = [...cards];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+export async function shuffleAlbum() {
+  editCards(HERE, shuffled);
+  if (!isOnline()) return;
+  editCards(ONLINE, shuffled);
+  await save("", "PATCH", { order: cardsIn(ONLINE).map((c) => c.id) });
+}

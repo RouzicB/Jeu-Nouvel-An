@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import sizes from "../../data/scrap-sizes.json";
 import { scrapUrl } from "../components/scrap/Scrap";
 import { essaiSrc } from "../data/essai";
-import { readImage } from "./album";
+import { readImage } from "./en-ligne";
 
 const loaded = new Map<string, HTMLImageElement>();
 
@@ -26,7 +26,7 @@ async function load(id: string): Promise<HTMLImageElement | null> {
 export const forgetPhoto = (id: string) => loaded.delete(id);
 
 /**
- * L'image d'une carte ; undefined pendant le chargement, null si elle n'est pas sur cet ordinateur.
+ * L'image d'une carte ; undefined pendant le chargement, null si ce navigateur n'y a pas accès.
  * `version` : relit l'image quand elle change (l'instant choisi dans une vidéo).
  */
 export function usePhoto(id: string, version?: number): HTMLImageElement | null | undefined {

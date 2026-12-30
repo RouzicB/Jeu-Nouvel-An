@@ -30,7 +30,7 @@ const HOLD = 8000;
 const MAX_PLAYERS = 60;
 const MAX_NAME = 20;
 export const MAX_PHOTOS = 100;
-const MAX_ANSWER = 60;
+export const MAX_ANSWER = 60;
 /** Consonnes faciles à lire à voix haute : aucun mot ne peut se former par hasard */
 const CODE_LETTERS = "BCDFGHJKLMNPRSTVWXZ";
 
@@ -59,7 +59,7 @@ interface StoredPlayer {
 
 const shortId = () => randomUUID().slice(0, 8);
 const nameKey = (name: string) => `n:${name.toLocaleLowerCase("fr")}`;
-const tidy = (raw: unknown) => (typeof raw === "string" ? raw.normalize("NFC").replace(/\s+/g, " ").trim() : "");
+export const tidy = (raw: unknown) => (typeof raw === "string" ? raw.normalize("NFC").replace(/\s+/g, " ").trim() : "");
 
 /** Ce que tout le monde peut voir d'une personne */
 const shownAs = (code: string, id: string, { name, emoji, photo }: StoredPlayer): Player => ({

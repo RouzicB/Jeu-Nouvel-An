@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { DURATIONS } from "../../data/site";
 import { addPhotos, emptyAlbum, removePhoto, renamePhoto, shuffleAlbum, useAlbum } from "../../lib/album";
+import { isOnline, sendAll, sync, type Sending } from "../../lib/en-ligne";
 import { joinNames, plural } from "../../lib/typo";
 import { useDuration, useLaunch } from "../../lib/useLaunch";
 import { droppedFiles } from "../../lib/drop";
@@ -14,6 +15,7 @@ import type { CarteAlbum } from "../../types";
 import { Polaroid } from "../scrap/Scrap";
 import Button, { buttonClass } from "../../../components/ui/Button";
 import ImageCle from "./ImageCle";
+import Ouvrir from "./Ouvrir";
 
 /** Même limite que le serveur (lib/room.ts) */
 const MAX_PHOTOS = 100;
@@ -21,21 +23,33 @@ const lien = "min-h-11 underline underline-offset-4";
 
 /** La page où on prépare les photos : on les dépose, et on écrit le nom sur chaque polaroid */
 export default function Album() {
-  const album = useAlbum();
+  const found = useAlbum();
   const duration = useDuration();
   const { launch, busy, error } = useLaunch();
   const [adding, setAdding] = useState<{ done: number; total: number } | null>(null);
+  const [sending, setSending] = useState<Sending | null>(null);
+  const [unsent, setUnsent] = useState<string | null>(null);
   const [refused, setRefused] = useState<File[]>([]);
   const [over, setOver] = useState(false);
 
-  const add = async (files: FileList | File[]) => {
-    const list = [...files];
-    const total = list.length;
-    if (total === 0) return;
-    setAdding({ done: 0, total });
-    setRefused(await addPhotos(list, (done) => setAdding({ done, total })));
-    setAdding(null);
-  };
+  const send = useCallback(async () => {
+    setUnsent(null);
+    setUnsent(await sendAll(setSending));
+    setSending(null);
+  }, []);
+
+  const add = useCallback(
+    async (files: FileList | File[]) => {
+      const list = [...files];
+      const total = list.length;
+      if (total === 0) return;
+      setAdding({ done: 0, total });
+      setRefused(await addPhotos(list, (done) => setAdding({ done, total })));
+      setAdding(null);
+      if (isOnline()) await send();
+    },
+    [send],
+  );
 
   // Une image copiée sur le web se colle directement, sans l'enregistrer
   useEffect(() => {
@@ -46,14 +60,40 @@ export default function Album() {
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, []);
+  }, [add]);
 
-  if (!album) return <div className="min-h-96" aria-busy />;
+  // Fermer la page couperait l'envoi
+  const leaving = sending !== null;
+  useEffect(() => {
+    if (!leaving) return;
+    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [leaving]);
+
+  if (!found) return <div className="min-h-96" aria-busy />;
+  const { session, cards: album, waiting } = found;
+  if (session.status === "locked") return <Ouvrir />;
+  if (session.status === "lost") {
+    return (
+      <div className="mt-10 flex flex-col items-start gap-4" role="alert">
+        <p>L&apos;album ne répond pas. {session.problem}</p>
+        <Button onClick={() => void sync()}>Réessayer</Button>
+      </div>
+    );
+  }
+  const online = session.status === "open";
   const unnamed = album.filter((c) => !c.name.trim()).length;
   const tooMany = album.length > MAX_PHOTOS;
 
   return (
     <>
+      <p className="mt-4 max-w-2xl">
+        {online
+          ? "L'album est en ligne, chez Vercel : tu peux le préparer ici et lancer la partie depuis un autre ordinateur, avec le même mot de passe."
+          : "Tout reste dans ce navigateur, sur cet ordinateur : prépare l'album là où tu lanceras la partie."}
+      </p>
+      {session.missing.length > 0 && <p className="mt-2 max-w-2xl opacity-70">Pour le garder en ligne, il manque sur Vercel : {joinNames(session.missing)}.</p>}
       <label
         onDragOver={(e) => {
           e.preventDefault();
@@ -67,7 +107,7 @@ export default function Album() {
         }}
         className={`mt-8 flex cursor-pointer flex-col items-center gap-4 border-2 border-dashed border-encre px-6 py-10 text-center transition-colors has-focus-visible:outline-3 has-focus-visible:outline-offset-4 has-focus-visible:outline-encre ${over ? "bg-encre/10" : "bg-white/50"}`}
       >
-        <span className={buttonClass}>{adding ? `On développe… ${adding.done} sur ${adding.total}` : "Ajouter des photos ou des vidéos"}</span>
+        <span className={buttonClass}>{adding ? `On développe… ${adding.done} sur ${adding.total}` : sending ? `On envoie… ${sending.done + 1} sur ${sending.total}${sending.percentage ? ` (${sending.percentage} %)` : ""}` : "Ajouter des photos ou des vidéos"}</span>
         <span>ou dépose-les ici, même tout un dossier, ou colle une image copiée (Ctrl + V)</span>
         <input
           type="file"
@@ -90,6 +130,17 @@ export default function Album() {
         </p>
       )}
 
+      {sending && <p className="mt-4">Garde cette page ouverte jusqu&apos;à la fin de l&apos;envoi. Tu peux déjà écrire les noms.</p>}
+      {waiting > 0 && !sending && !adding && (
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <p role={unsent ? "alert" : undefined}>
+            {plural(waiting, "photo")} de ce navigateur {waiting > 1 ? "ne sont pas" : "n'est pas"} en ligne. {unsent}
+          </p>
+          <Button onClick={send}>{waiting > 1 ? "Les mettre en ligne" : "La mettre en ligne"}</Button>
+        </div>
+      )}
+      {session.problem && <p role="alert" className="mt-4">{session.problem}</p>}
+
       {album.length > 0 && (
         <>
           <ol className="mt-10 grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-3 lg:grid-cols-4">
@@ -98,12 +149,12 @@ export default function Album() {
             ))}
           </ol>
           <div className="mt-6 flex flex-wrap gap-x-6">
-            <button type="button" className={lien} onClick={shuffleAlbum}>Mélanger l&apos;ordre</button>
+            <button type="button" className={lien} onClick={() => void shuffleAlbum()}>Mélanger l&apos;ordre</button>
             <button
               type="button"
               className={lien}
               onClick={() => {
-                if (window.confirm(`Retirer les ${album.length} photos de l'album ?`)) void emptyAlbum();
+                if (window.confirm(online ? `Retirer les ${album.length} photos de l'album en ligne, pour tous les ordinateurs ?` : `Retirer les ${album.length} photos de l'album ?`)) void emptyAlbum();
               }}
             >
               Tout retirer
@@ -170,7 +221,7 @@ function Tirage({ carte: { id, name, at }, number }: { carte: CarteAlbum; number
         }
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- image locale, déjà réduite */}
-        {image ? <img src={image.src} alt="" className="size-full object-cover" /> : <div className="grid size-full place-items-center bg-encre/8 p-3 text-center text-sm">{image === null && "Image perdue : retire-la et remets-la."}</div>}
+        {image ? <img src={image.src} alt="" className="size-full object-cover" /> : <div className="grid size-full place-items-center bg-encre/8 p-3 text-center text-sm">{image === null && "Image introuvable : recharge la page, ou retire-la et remets-la."}</div>}
       </Polaroid>
       <button type="button" aria-label={name ? `Retirer ${name}` : `Retirer la photo ${number}`} title="Retirer" onClick={() => removePhoto(id)} className="etiquette absolute -top-3 -right-3 grid! size-11 place-items-center p-0! text-xl">
         ×

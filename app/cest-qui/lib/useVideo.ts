@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { readVideo } from "./album";
+import { essaiSrc } from "../data/essai";
+import { readVideo } from "./en-ligne";
 
 /** L'adresse de la vidéo d'une carte ; undefined pendant le chargement, null si c'est une simple photo */
 export function useVideo(id: string): string | null | undefined {
@@ -9,7 +10,7 @@ export function useVideo(id: string): string | null | undefined {
   useEffect(() => {
     let url: string | null = null;
     let current = true;
-    readVideo(id)
+    (essaiSrc(id) ? Promise.resolve(undefined) : readVideo(id))
       .catch(() => undefined)
       .then((video) => {
         if (!current) return;

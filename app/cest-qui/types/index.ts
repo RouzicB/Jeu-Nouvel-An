@@ -15,6 +15,14 @@ export interface CarteAlbum extends Carte {
   at?: number;
 }
 
+/** Ce que le serveur dit de l'album en ligne */
+export type AlbumView =
+  /** Pas réglé : l'album reste dans ce navigateur. `missing` : ce qui manque, si le site est en ligne */
+  | { status: "local"; missing: string[] }
+  /** Il faut le mot de passe */
+  | { status: "locked" }
+  | { status: "open"; cards: CarteAlbum[] };
+
 export interface Score extends Player {
   /** Un par photo trouvée */
   points: number;

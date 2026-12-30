@@ -17,11 +17,13 @@ interface Options {
   timeout?: number;
   /** Nombre d'essais si le réseau ou le serveur flanche : seulement pour une action qu'on peut refaire sans dégât */
   tries?: number;
+  /** La requête aboutit même si la page se ferme */
+  keepalive?: boolean;
 }
 
 export const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function send<T>(path: string, { method = "GET", body, headers, signal, timeout = 8000 }: Options): Promise<T> {
+async function send<T>(url: string, { method = "GET", body, headers, signal, timeout = 8000, keepalive }: Options): Promise<T> {
   const control = new AbortController();
   const stop = () => control.abort();
   const timer = setTimeout(stop, timeout);
@@ -29,8 +31,9 @@ async function send<T>(path: string, { method = "GET", body, headers, signal, ti
   let res: Response;
   let data;
   try {
-    res = await fetch(`/cest-qui/api/salles${path}`, {
+    res = await fetch(url, {
       method,
+      keepalive,
       headers: { "Content-Type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
@@ -47,10 +50,10 @@ async function send<T>(path: string, { method = "GET", body, headers, signal, ti
   return data as T;
 }
 
-export async function call<T>(path: string, options: Options = {}): Promise<T> {
+async function insist<T>(url: string, options: Options): Promise<T> {
   for (let left = (options.tries ?? 1) - 1; ; left--) {
     try {
-      return await send<T>(path, options);
+      return await send<T>(url, options);
     } catch (error) {
       const lost = error instanceof ApiError && (error.status === 0 || error.status >= 500);
       if (!lost || left <= 0) throw error;
@@ -58,3 +61,6 @@ export async function call<T>(path: string, options: Options = {}): Promise<T> {
     }
   }
 }
+
+export const call = <T>(path: string, options: Options = {}) => insist<T>(`/cest-qui/api/salles${path}`, options);
+export const callAlbum = <T>(path: string, options: Options = {}) => insist<T>(`/cest-qui/api/album${path}`, options);

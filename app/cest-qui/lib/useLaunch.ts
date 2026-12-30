@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { DURATIONS } from "../data/site";
 import type { Carte } from "../types";
 import { call } from "./client";
-import { durationStorage, hostStorage, store, useStored } from "./useStored";
+import { deckStorage, durationStorage, hostStorage, store, useStored } from "./useStored";
 
 /** Durée choisie sur la page des photos */
 export function useDuration() {
@@ -26,6 +26,7 @@ export function useLaunch() {
     try {
       const { code, hostKey } = await call<{ code: string; hostKey: string }>("", { method: "POST", body: { photos, duration } });
       store(hostStorage(code), hostKey);
+      store(deckStorage(code), JSON.stringify(photos.map((photo) => photo.id)));
       router.push(`/cest-qui/presentation/${code}`);
     } catch (e) {
       setError((e as Error).message);

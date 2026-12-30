@@ -182,10 +182,16 @@ let store: Store | undefined;
 
 export const getStore = (): Store => (store ??= open());
 
-function open(): Store {
+/** Les accès à la base Redis ; null s'ils ne sont pas réglés */
+export function redisSettings(): { url: string; token: string } | null {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) return new RedisStore(url, token);
+  return url && token ? { url, token } : null;
+}
+
+function open(): Store {
+  const redis = redisSettings();
+  if (redis) return new RedisStore(redis.url, redis.token);
   // Mieux vaut refuser que perdre des points en silence au milieu de la partie
   if (process.env.VERCEL) throw new Error("Base Redis manquante : renseigner KV_REST_API_URL et KV_REST_API_TOKEN (voir README).");
   return new MemoryStore((shared.parties ??= new Map()));

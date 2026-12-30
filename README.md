@@ -69,6 +69,15 @@ il faut une base Redis commune. Dans le projet Vercel, *Storage* → *Upstash fo
 `KV_REST_API_URL` et `KV_REST_API_TOKEN`. Sans elles, le site en ligne refuse de lancer une soirée.
 Relancer un déploiement après avoir ajouté la base.
 
+Pour garder aussi **les photos et les vidéos de « C'est qui ? » en ligne**, et les retrouver sur n'importe quel ordinateur :
+
+1. *Storage* → *Create Storage* → *Blob*, accès **Private**, relié au projet ;
+2. *Settings* → *Environment Variables* → ajouter `ALBUM_PASSWORD`, un mot de passe à choisir ;
+3. relancer un déploiement, ouvrir `/cest-qui/photos` et donner le mot de passe.
+
+L'offre gratuite comprend 1 Go de fichiers et 10 Go de téléchargements par mois ; au-delà, Vercel bloque le stockage pendant 30 jours.
+Le jeu refuse donc les vidéos quand l'album atteint 900 Mo.
+
 `vercel.json` impose deux réglages :
 
 - **Next.js** : sur « Other », Vercel ne publie que le dossier `public`, et toutes les pages répondent 404 ;

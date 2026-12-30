@@ -7,6 +7,7 @@ import { accueil, decorOf } from "../../data/decor";
 import sizes from "../../../data/scrap-sizes.json";
 import { call } from "../../lib/client";
 import { play } from "../../lib/sounds";
+import { usePrepare } from "../../lib/usePrepare";
 import { useRoom } from "../../lib/useRoom";
 import { hostStorage, useStored } from "../../lib/useStored";
 import { useWakeLock } from "../../lib/useWakeLock";
@@ -37,6 +38,7 @@ const HANDS_OFF = 700;
 export default function Presentation({ code, qr, initial }: Readonly<Props>) {
   const hostKey = useStored(hostStorage(code));
   const { view, skew, problem, apply } = useRoom(code, null, initial);
+  const loading = usePrepare(code);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
   const buzzedAt = useRef(0);
@@ -149,6 +151,11 @@ export default function Presentation({ code, qr, initial }: Readonly<Props>) {
       {(error || problem === "offline") && (
         <p role="alert" className="etiquette absolute top-3 left-1/2 z-10 -translate-x-1/2">
           {error ?? "Connexion perdue, on réessaie…"}
+        </p>
+      )}
+      {loading && screen.kind === "lobby" && !error && problem !== "offline" && (
+        <p role="status" className="etiquette absolute top-3 left-1/2 z-10 -translate-x-1/2">
+          Les photos arrivent… {loading.done} sur {loading.total}
         </p>
       )}
       {hostKey && <Controls view={view} onNext={() => move(1)} onBack={() => move(-1)} onFullscreen={toggleFullscreen} />}
