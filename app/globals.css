@@ -45,6 +45,9 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Écran large : ordinateur, télé, tablette couchée. Une tablette debout garde la mise en page du téléphone. */
+@custom-variant ecran (@media (min-width: 48rem) and (orientation: landscape));
+
 /* La scène : 1 --u = 1 % d'un écran 16/9, quel que soit le format de la fenêtre */
 @utility scene {
   container-type: size;

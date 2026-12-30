@@ -3,10 +3,10 @@ import "@fontsource/young-serif";
 import "@fontsource/covered-by-your-grace";
 import "@fontsource/courier-prime";
 import "./globals.css";
-import { site } from "./data/site";
 
 export const metadata: Metadata = {
-  title: { default: site.name, template: `%s, ${site.name}` },
+  // Chaque jeu met son propre nom dans ses pages
+  title: "Les jeux du Nouvel An",
   // Jeu privé entre amis : inutile de le retrouver sur Google
   robots: { index: false, follow: false },
 };

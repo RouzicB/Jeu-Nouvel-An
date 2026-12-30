@@ -93,7 +93,7 @@ export default function Presentation({ code, address, qr, initial }: Readonly<Pr
     return (
       <main style={fondStyle(collages.accueil.fond)} className="flex h-dvh flex-col text-papier items-center justify-center gap-6 p-6 text-center">
         <h1 className="font-titre text-grand">Cette soirée n&apos;existe pas, ou elle est terminée.</h1>
-        <Link href="/" className={buttonClass}>En lancer une nouvelle</Link>
+        <Link href="/qui-est-le" className={buttonClass}>En lancer une nouvelle</Link>
       </main>
     );
   }

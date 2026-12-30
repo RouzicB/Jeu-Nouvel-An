@@ -1,4 +1,16 @@
-# Qui est le… ? — le jeu du Nouvel An
+# Les jeux du Nouvel An
+
+Deux jeux sur un seul site. La page d'accueil (http://localhost:3000) demande auquel on joue :
+
+| Jeu | Adresse | Dossier |
+| --- | --- | --- |
+| **Qui est le… ?** : on vote pour la personne la plus… | `/qui-est-le` | `app/` (cette notice) |
+| **C'est qui ?** : une photo en gros pixels, un buzzer par téléphone | `/cest-qui` | `app/cest-qui/` ([sa notice](app/cest-qui/README.md)) |
+
+Ils partagent le style, les images et l'inscription (photo ou émoji), mais ni les parties, ni les codes, ni les joueurs :
+on s'inscrit une fois par jeu, en scannant son QR code.
+
+## Qui est le… ?
 
 Une présentation à l'écran, une question par slide (« Qui est le plus susceptible de… ? »). Chacun scanne le QR code,
 entre son prénom (avec une photo ou un émoji, si on veut) et vote depuis son téléphone, sans compte. Le résultat arrive sur la slide suivante, avec une blague.
@@ -6,7 +18,7 @@ entre son prénom (avec une photo ou un émoji, si on veut) et vote depuis son t
 ## Le soir même
 
 1. Sur l'ordinateur branché à la télé : `npm run build` une fois, puis `npm start`.
-2. Ouvrir http://localhost:3000 et cliquer sur « Lancer la soirée ».
+2. Ouvrir http://localhost:3000, choisir « Qui est le… ? » et cliquer sur « Lancer la soirée ».
 3. Tout le monde scanne le QR code. Les téléphones doivent être **sur le même Wi-Fi** que l'ordinateur.
 
 Windows bloque par défaut les téléphones. Au premier lancement, s'il demande si Node.js peut utiliser le réseau, cocher aussi
@@ -83,7 +95,9 @@ npm run typecheck
 
 ```
 app/
-├── page.tsx                  # Accueil : lancer une soirée
+├── page.tsx                  # Accueil du site : choisir un jeu
+├── cest-qui/                 # Tout le jeu « C'est qui ? » : pages, api, components, data, lib, types
+├── qui-est-le/               # Accueil de « Qui est le… ? » : lancer une soirée
 ├── presentation/[code]/      # L'écran du salon
 ├── jouer/[code]/             # Le téléphone (page ouverte par le QR code)
 ├── credits/                  # D'où viennent les images
