@@ -4,8 +4,15 @@ export const fr = (s: string) => s.replace(/'/g, "’").replace(/ ([?!:;%»])/g,
 /** « 1 vote », « 3 votes » (en français, zéro reste au singulier) */
 export const plural = (n: number, word: string) => `${n}\u00a0${word}${n > 1 ? "s" : ""}`;
 
-/** Prénoms à citer ; au-delà de quatre, les trois premiers et le nombre d'autres (grosse égalité) */
-export const nameParts = (names: readonly string[]) => (names.length > 4 ? [...names.slice(0, 3), plural(names.length - 3, "autre")] : [...names]);
+/** Qui citer dans une égalité : tout le monde jusqu'à quatre, les trois premiers au-delà */
+export const cited = <T>(list: readonly T[]) => (list.length > 4 ? list.slice(0, 3) : [...list]);
+
+/** Prénoms à citer, avec le nombre d'autres pour une grosse égalité */
+export function nameParts(names: readonly string[]) {
+  const shown = cited(names);
+  const rest = names.length - shown.length;
+  return rest > 0 ? [...shown, plural(rest, "autre")] : shown;
+}
 
 /** « Alice », « Alice et Bob », « Alice, Bob et Chloé », « Alice, Bob, Chloé et 5 autres » */
 export function joinNames(names: readonly string[]) {

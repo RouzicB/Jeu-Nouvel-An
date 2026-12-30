@@ -1,7 +1,7 @@
 # Qui est le… ? — le jeu du Nouvel An
 
 Une présentation à l'écran, une question par slide (« Qui est le plus susceptible de… ? »). Chacun scanne le QR code,
-entre son prénom et vote depuis son téléphone, sans compte. Le résultat arrive sur la slide suivante, avec une blague.
+entre son prénom (avec une photo ou un émoji, si on veut) et vote depuis son téléphone, sans compte. Le résultat arrive sur la slide suivante, avec une blague.
 
 ## Le soir même
 
@@ -34,8 +34,9 @@ Recharger une page (écran ou téléphone) ne perd rien.
 
 | Fichier | Contenu |
 | --- | --- |
-| `app/data/questions.ts` | Les questions, le prix décerné au palmarès et les blagues (`{nom}` = le prénom élu) |
+| `app/data/questions.ts` | Les questions, le prix décerné au palmarès et les blagues (`{nom}` = le ou les prénoms élus, `{dort\|dorment}` = singulier ou pluriel) |
 | `app/data/remarks.ts` | Les commentaires communs : égalité, unanimité, aucun vote, vote pour soi, une voix d'écart |
+| `app/data/emojis.ts` | Les treize émojis proposés à l'inscription ; le « + » ouvre tous les autres (`palette.ts`) |
 | `app/data/site.ts` | Nom du jeu et mot de la fin |
 | `app/globals.css` | Le style : encres, polices, tailles de texte |
 | `app/data/collages.ts` | Les images de chaque question et leurs légendes, la couleur du fond, la mise en page et l'image du résultat |
@@ -90,10 +91,10 @@ app/
 ├── components/
 │   ├── presentation/         # Presentation (clavier, transitions), Controls
 │   ├── slides/               # SlideLayout, LobbySlide, QuestionSlide, ResultSlide, WinnerNames, FinalSlide
-│   ├── jouer/                # PhoneGame, JoinForm, VotePanel
+│   ├── jouer/                # PhoneGame, JoinForm, AvatarPicker (photo ou émoji), VotePanel
 │   ├── accueil/              # CreateRoom
 │   ├── scrap/                # Scrap : feuille déchirée, polaroids, grille d'images
-│   └── ui/                   # Button, QrCode
+│   └── ui/                   # Avatar, Button, QrCode
 ├── data/                     # Contenu à modifier
 ├── lib/                      # room (règles du jeu), store (mémoire ou Redis), watch (prévient les appareils), deck, tally, remarks, useRoom…
 └── types/
@@ -107,4 +108,6 @@ __tests__/
   dès que quelque chose change (`lib/watch.ts` et `lib/useRoom.ts`).
 - Pendant le vote, le serveur n'envoie que le nombre de votants : personne ne peut voir la tendance.
 - Personne ne voit qui a voté pour qui, pas même l'écran.
-- Une soirée s'efface toute seule au bout de 24 heures.
+- Les photos sont réduites en carrés de 320 px sur le téléphone (`lib/photo.ts`), sans le lieu de la prise de vue, puis rangées
+  à part de la soirée : les appareils ne les chargent qu'une fois.
+- Une soirée s'efface toute seule au bout de 24 heures, photos comprises. Retirer quelqu'un efface sa photo tout de suite.

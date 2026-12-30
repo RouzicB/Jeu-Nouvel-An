@@ -1,10 +1,11 @@
 import { m } from "framer-motion";
 import { collageOf } from "../../data/collages";
 import { REVEAL } from "../../lib/deck";
-import { plural } from "../../lib/typo";
+import { cited, plural } from "../../lib/typo";
 import type { Screen } from "../../types";
 import { ImageResultat, Planche } from "../scrap/Planche";
 import { fondStyle } from "../scrap/Scrap";
+import Avatar from "../ui/Avatar";
 import SlideLayout from "./SlideLayout";
 import WinnerNames from "./WinnerNames";
 
@@ -22,6 +23,9 @@ export default function ResultSlide({ screen }: { screen: Extract<Screen, { kind
   const top = ranking.slice(0, MAX_BARS);
   const rest = ranking.length - top.length;
   const { top: cardTop, row } = tableau(top.length);
+  // En grand, au-dessus des prénoms ; une initiale n'y apprendrait rien
+  const faces = cited(winners).filter((w) => w.photo || w.emoji);
+  const faceSize = faces.length > 2 ? "w-[9vh]" : faces.length > 1 ? "w-[13vh]" : "w-[17vh]";
   // Les barres se remplissent d'abord ; le nom et la blague tombent ensuite
   const appear = (delay: number) => ({ initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { delay, duration: 0.4 } });
 
@@ -33,10 +37,10 @@ export default function ResultSlide({ screen }: { screen: Extract<Screen, { kind
         ) : (
           <>
             <ImageResultat collage={collage} />
-            <div className="pose absolute right-[9%] left-[13%] bg-white px-[1.4vw] pt-[2.2vh] pb-[1.6vh]" style={{ top: cardTop }}>
+            <div className="pose absolute right-[7%] left-[11%] bg-white px-[1.4vw] pt-[2.2vh] pb-[1.6vh]" style={{ top: cardTop }}>
               <ol style={{ fontSize: `min(var(--text-salon), calc(${row} * 0.74))` }}>
                 {top.map((s, i) => (
-                  <li key={s.id} className="relative flex items-center justify-between gap-4 px-[0.5vw] leading-none" style={{ height: row }}>
+                  <li key={s.id} className="relative flex items-center gap-[0.6vw] px-[0.5vw] leading-none" style={{ height: row }}>
                     <m.div
                       className="absolute inset-y-[7%] left-0 origin-left"
                       style={{ ...fondStyle(collage.fond), width: `${(s.votes / ranking[0].votes) * 100}%` }}
@@ -45,7 +49,8 @@ export default function ResultSlide({ screen }: { screen: Extract<Screen, { kind
                       transition={{ delay: 0.3 + i * 0.05, duration: 0.6, ease: "easeOut" }}
                     />
                     {/* leading : les prénoms gardent leurs accents et leurs jambages malgré la coupe */}
-                    <span className="relative truncate pt-[0.12em] leading-[1.2]">{s.name}</span>
+                    <Avatar player={s} className="relative h-[80%]" />
+                    <span className="relative min-w-0 flex-1 truncate pt-[0.12em] leading-[1.2]">{s.name}</span>
                     <span className="relative shrink-0 pt-[0.12em] tabular-nums">{plural(s.votes, "vote")}</span>
                   </li>
                 ))}
@@ -61,6 +66,13 @@ export default function ResultSlide({ screen }: { screen: Extract<Screen, { kind
     >
       <p className="text-salon opacity-70">{screen.text}</p>
       <div className="my-auto">
+        {faces.length > 0 && (
+          <m.div className="mb-[2.5vh] flex gap-[1.2vw]" {...appear(REVEAL)}>
+            {faces.map((w) => (
+              <Avatar key={w.id} player={w} className={`pose ${faceSize}`} />
+            ))}
+          </m.div>
+        )}
         {winners.length > 0 && (
           <m.h1 className="font-titre" {...appear(REVEAL)}>
             <WinnerNames names={winners.map((w) => w.name)} />

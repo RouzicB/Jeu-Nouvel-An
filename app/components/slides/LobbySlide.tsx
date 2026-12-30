@@ -6,6 +6,7 @@ import { plural } from "../../lib/typo";
 import type { Player } from "../../types";
 import { Piece, posee } from "../scrap/Planche";
 import { Polaroid } from "../scrap/Scrap";
+import Avatar from "../ui/Avatar";
 import SlideLayout from "./SlideLayout";
 
 interface Props {
@@ -46,14 +47,15 @@ export default function LobbySlide({ code, address, qr, players, onKick }: Props
           {players.map((p) => (
             <m.li
               key={p.id}
-              className="flex items-center bg-white px-[0.8em] pt-[0.5em] pb-[0.35em] shadow-[0_1px_3px_rgb(40_25_20/0.18)]"
+              className="flex items-center gap-[0.5em] bg-white py-[0.3em] pr-[0.8em] pl-[0.4em] shadow-[0_1px_3px_rgb(40_25_20/0.18)]"
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
             >
-              {p.name}
+              <Avatar player={p} className="w-[1.6em]" />
+              <span className="pt-[0.15em]">{p.name}</span>
               {onKick && (
-                <button type="button" aria-label={`Retirer ${p.name}`} title="Retirer de la partie" onClick={() => onKick(p.id)} className="-mr-2 px-2 opacity-45 transition hover:opacity-100">
+                <button type="button" aria-label={`Retirer ${p.name}`} title="Retirer de la partie" onClick={() => onKick(p.id)} className="-mr-2 -ml-[0.5em] px-2 opacity-45 transition hover:opacity-100">
                   ×
                 </button>
               )}

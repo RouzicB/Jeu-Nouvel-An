@@ -8,6 +8,11 @@ import type { Place } from "../types";
 export const formes = {
   /** Une seule photo, au milieu */
   seul: [{ cadre: "polaroid", x: 52, y: 47, w: 25, r: 3, scotch: true }],
+  /** Une grosse photo ronde en haut, une photo en hauteur dessous */
+  bulle: [
+    { cadre: "rond", x: 61, y: 25, w: 25.5, r: 0 },
+    { cadre: "photo", x: 37, y: 73.5, w: 19, h: 22, r: -4, scotch: true },
+  ],
   /** Un polaroid et un petit dessin posé sur le papier */
   polaroid: [
     { cadre: "polaroid", x: 52, y: 37, w: 26, r: 3, scotch: true },
@@ -61,6 +66,11 @@ export const formes = {
     { cadre: "rond", x: 50, y: 18, w: 16.2, r: 0, cote: "droite" },
     { cadre: "rond", x: 50, y: 45, w: 16.2, r: 0, cote: "gauche" },
     { cadre: "rond", x: 50, y: 72, w: 16.2, r: 0, cote: "droite" },
+  ],
+  /** Une grande radio accrochée sans cadre, un polaroid dessous */
+  radio: [
+    { cadre: "polaroid", x: 33, y: 75, w: 18.5, r: -5, scotch: true },
+    { cadre: "dessin", x: 59, y: 25.5, w: 22.5, r: 3 },
   ],
   /** Deux images qui se partagent tout le côté */
   moitie: [

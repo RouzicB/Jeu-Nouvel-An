@@ -20,16 +20,15 @@ export const collages: Record<string, Collage> = {
     images: [{ src: "chill", legende: "tranquille, on est larges" }],
     resultat: { src: "bean", legende: "les invités", cadre: "photo" },
   },
-  ratons: {
+  naif: {
     fond: "peche",
     scotch: "etoiles",
-    forme: "totem",
+    forme: "radio",
     images: [
-      { src: "pedro", legende: "la tête" },
-      { src: "bras", legende: "les bras" },
-      { src: "jambes", legende: "les jambes" },
+      { src: "bonbonne", legende: "il paraît que ça hydrate" },
+      { src: "radio", legende: "le cerveau est bien là" },
     ],
-    resultat: { src: "ratons", legende: "nous, euh, je vais bien", cadre: "photo" },
+    resultat: { src: "noeud", legende: "nous, au dépouillement", cadre: "polaroid" },
   },
   minuit: {
     fond: "lilas",
@@ -102,6 +101,16 @@ export const collages: Record<string, Collage> = {
       { src: "serveur", legende: "bon appétit !" },
     ],
     resultat: { src: "buisson", legende: "bon, ben, salut", cadre: "photo" },
+  },
+  bbl: {
+    fond: "rose",
+    scotch: "rayures",
+    forme: "bulle",
+    images: [
+      { src: "krabs", legende: "payé en 12 fois sans frais" },
+      { src: "carlo", legende: "prête pour le réveillon" },
+    ],
+    resultat: { src: "bouchebee", legende: "deux chaises, vraiment ?!", cadre: "polaroid" },
   },
   epee: {
     fond: "peche",

@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { questions } from "@/app/data/questions";
 import { slideCount } from "@/app/lib/deck";
-import { createRoom, getView, join, kick, setSlide, vote } from "@/app/lib/room";
+import { createRoom, getView, join, kick, photoOf, setSlide, vote } from "@/app/lib/room";
 import { getStore } from "@/app/lib/store";
 import { nextChange } from "@/app/lib/watch";
 
@@ -74,6 +74,35 @@ test("prénoms : doublons, vides et trop longs refusés", async () => {
   await expect(join(code, "   ")).rejects.toMatchObject({ status: 400 });
   await expect(join(code, { nom: "x" })).rejects.toMatchObject({ status: 400 });
   await expect(join(code, "x".repeat(21))).rejects.toMatchObject({ status: 400 });
+});
+
+const JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+
+test("photo ou émoji : visibles de tous, jusque dans le résultat, et la photo voyage à part", async () => {
+  const { code, hostKey, guests: [alice] } = await party("Alice");
+  const bob = (await join(code, "Bob", "🦆")).view.me!;
+  const chloe = (await join(code, "Chloé", JPEG)).view.me!;
+  const photo = `/api/salles/${code}/joueurs/${chloe.id}/photo`;
+  const { players } = await getView(code, null);
+  expect(players).toEqual([{ id: alice.id, name: "Alice" }, { id: bob.id, name: "Bob", emoji: "🦆" }, { id: chloe.id, name: "Chloé", photo }]);
+  expect(await photoOf(code, chloe.id)).toBe("/9j/4AAQSkZJRg==");
+  expect(JSON.stringify(await getStore().read(code))).not.toContain("/9j/");
+
+  await setSlide(code, hostKey, 1);
+  await vote(code, alice.token, chloe.id);
+  expect((await setSlide(code, hostKey, 2)).screen).toMatchObject({ winners: [{ name: "Chloé", photo }] });
+
+  // Une personne retirée emporte sa photo
+  await kick(code, hostKey, chloe.id);
+  expect(await photoOf(code, chloe.id)).toBeNull();
+});
+
+test("photo refusée : le prénom reste libre", async () => {
+  const { code } = await party();
+  for (const bad of ["abc", "<svg>", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/jpeg;base64,PHN2Zz4=", JPEG + "A".repeat(200_000), { a: 1 }]) {
+    await expect(join(code, "Alice", bad)).rejects.toMatchObject({ status: 400 });
+  }
+  await expect(join(code, "Alice", null)).resolves.toBeTruthy();
 });
 
 test("soirée inconnue", async () => {

@@ -49,13 +49,16 @@ export interface Question {
   text: string;
   /** Titre décerné au palmarès, sans genre : « Prix du retard » */
   prize: string;
-  /** Blagues affichées avec le résultat ; {nom} devient le prénom élu. Une seule est tirée par soirée. */
+  /** Blagues affichées avec le résultat ; {nom} devient le ou les prénoms élus, {a|ont} s'accorde. Une seule est tirée par soirée. */
   remarks: string[];
 }
 
 export interface Player {
   id: string;
   name: string;
+  /** Au plus l'un des deux, choisi à l'inscription ; « photo » est une adresse */
+  emoji?: string;
+  photo?: string;
 }
 
 export interface Score extends Player {

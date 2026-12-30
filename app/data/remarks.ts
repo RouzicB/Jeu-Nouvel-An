@@ -1,15 +1,15 @@
-/** Commentaires communs à toutes les questions, selon la tournure du vote ({nom} : le ou les prénoms élus) */
+/** Commentaires communs à toutes les questions, selon la tournure du vote */
 export const situations = {
   /** Personne n'a voté */
   empty: [
     "Zéro vote. Soit vous êtes trop gentils, soit le Wi-Fi est au bar.",
     "Personne n'ose répondre. On sait tous à qui vous pensez.",
   ],
-  /** Égalité en tête : remplace la blague de la question */
+  /** Égalité en tête : s'ajoute sous la blague de la question, qui cite tous les ex æquo */
   tie: [
-    "Égalité : {nom}. On peut départager ça au bras de fer.",
-    "{nom} : même score, même problème.",
-    "Impossible de choisir entre {nom}. Bravo pour ce travail d'équipe.",
+    "Égalité parfaite. On peut départager ça au bras de fer.",
+    "Égalité : même score, même problème.",
+    "Égalité. Bravo pour ce travail d'équipe.",
   ],
   /** Toutes les voix pour la même personne (au moins trois votes) */
   unanimous: ["Unanimité. Même pas un petit doute.", "100 % des voix. Même les amis proches ont parlé."],

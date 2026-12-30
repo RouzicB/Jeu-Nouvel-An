@@ -21,4 +21,4 @@ export function rank(players: readonly Player[], votes: Votes): Score[] {
 
 /** La personne en tête, ou plusieurs en cas d'égalité */
 export const winnersOf = (ranking: readonly Score[]): Player[] =>
-  ranking.filter((s) => s.votes === ranking[0].votes).map(({ id, name }) => ({ id, name }));
+  ranking.filter((s) => s.votes === ranking[0].votes).map(({ id, name, emoji, photo }) => ({ id, name, emoji, photo }));

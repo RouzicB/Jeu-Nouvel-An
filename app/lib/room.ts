@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { questions } from "../data/questions";
 import type { Player, RoomView, Screen } from "../types";
+import { readAvatar } from "./avatar";
 import { slideAt, slideCount } from "./deck";
 import { remarksFor } from "./remarks";
 import { getStore, revisionOf, type Fields } from "./store";
@@ -12,7 +13,7 @@ import { announce, nextChange } from "./watch";
  * Règles du jeu, côté serveur. Champs d'une soirée :
  * - host           clé de la personne qui présente (elle seule change de slide)
  * - slide          numéro de la slide en cours
- * - p:<id>         une personne : { name, secret, at }
+ * - p:<id>         une personne : { name, secret, at }, et { emoji } ou { photo: true } (la photo elle-même est rangée à part)
  * - n:<prénom>     prénom déjà pris → id
  * - v:<question>:<id>   son vote → id de la personne désignée
  * - rev, at       numéro et heure de la dernière modification
@@ -40,10 +41,20 @@ interface StoredPlayer {
   name: string;
   secret: string;
   at: number;
+  emoji?: string;
+  photo?: true;
 }
 
 const shortId = () => randomUUID().slice(0, 8);
 const nameKey = (name: string) => `n:${name.toLocaleLowerCase("fr")}`;
+
+/** Ce que tout le monde peut voir d'une personne */
+const shownAs = (code: string, id: string, { name, emoji, photo }: StoredPlayer): Player => ({
+  id,
+  name,
+  ...(emoji && { emoji }),
+  ...(photo && { photo: `/api/salles/${code}/joueurs/${id}/photo` }),
+});
 
 async function load(code: string): Promise<Fields> {
   const fields = await getStore().read(code);
@@ -58,12 +69,12 @@ async function change(code: string, set: Fields, remove?: string[]): Promise<Fie
   return fields;
 }
 
-function playersOf(fields: Fields): Player[] {
+function playersOf(code: string, fields: Fields): Player[] {
   return Object.entries(fields)
     .filter(([key]) => key.startsWith("p:"))
-    .map(([key, value]) => ({ id: key.slice(2), ...(JSON.parse(value) as StoredPlayer) }))
-    .sort((a, b) => a.at - b.at)
-    .map(({ id, name }) => ({ id, name }));
+    .map(([key, value]) => ({ id: key.slice(2), stored: JSON.parse(value) as StoredPlayer }))
+    .sort((a, b) => a.stored.at - b.stored.at)
+    .map(({ id, stored }) => shownAs(code, id, stored));
 }
 
 function votesOf(fields: Fields, questionId: string): Votes {
@@ -76,12 +87,12 @@ function votesOf(fields: Fields, questionId: string): Votes {
 }
 
 /** Jeton d'un téléphone : « id.secret ». L'id est public (il sert à voter pour quelqu'un), le secret ne sort jamais. */
-function authenticate(fields: Fields, token: string | null): Player | null {
+function authenticate(code: string, fields: Fields, token: string | null): Player | null {
   const [id, secret] = token?.split(".") ?? [];
   const stored = id && fields[`p:${id}`];
   if (!stored) return null;
   const player = JSON.parse(stored) as StoredPlayer;
-  return player.secret === secret ? { id, name: player.name } : null;
+  return player.secret === secret ? shownAs(code, id, player) : null;
 }
 
 function requireHost(fields: Fields, key: string | null) {
@@ -119,8 +130,8 @@ function screenOf(code: string, fields: Fields, players: Player[]): Screen {
 }
 
 function toView(code: string, fields: Fields, token: string | null): RoomView {
-  const players = playersOf(fields);
-  const me = authenticate(fields, token);
+  const players = playersOf(code, fields);
+  const me = authenticate(code, fields, token);
   const slide = Number(fields.slide);
   const ref = slideAt(slide, questions.length);
   const vote = me && "index" in ref ? (fields[`v:${questions[ref.index].id}:${me.id}`] ?? null) : null;
@@ -170,19 +181,31 @@ export async function setSlide(code: string, hostKey: string | null, slide: unkn
   return toView(code, await change(code, { slide: String(slide) }), null);
 }
 
-export async function join(code: string, rawName: unknown): Promise<{ token: string; view: RoomView }> {
+/** `rawAvatar` : un émoji ou une photo (voir avatar.ts), facultatif */
+export async function join(code: string, rawName: unknown, rawAvatar?: unknown): Promise<{ token: string; view: RoomView }> {
   const fields = await load(code);
   const name = typeof rawName === "string" ? rawName.normalize("NFC").replace(/\s+/g, " ").trim() : "";
   if (!name) throw new RoomError(400, "Il nous faut un prénom.");
   if (name.length > MAX_NAME) throw new RoomError(400, `${MAX_NAME} caractères maximum.`);
-  if (playersOf(fields).length >= MAX_PLAYERS) throw new RoomError(409, "La soirée est complète.");
+  const avatar = rawAvatar ? readAvatar(String(rawAvatar)) : null;
+  if (rawAvatar && !avatar) throw new RoomError(400, "Cette photo ne passe pas. Essaie une autre image, ou un émoji.");
+  if (playersOf(code, fields).length >= MAX_PLAYERS) throw new RoomError(409, "La soirée est complète.");
 
   const id = shortId();
   if (!(await getStore().claim(code, nameKey(name), id))) throw new RoomError(409, "Ce prénom est déjà pris. Ajoute une initiale.");
   const player: StoredPlayer = { name, secret: randomUUID(), at: Date.now() };
+  if (avatar && "emoji" in avatar) player.emoji = avatar.emoji;
+  if (avatar && "jpeg" in avatar) {
+    // Avant l'annonce : quand la télé demande la photo, elle est là
+    await getStore().savePhoto(code, id, avatar.jpeg, LIFETIME);
+    player.photo = true;
+  }
   const token = `${id}.${player.secret}`;
   return { token, view: toView(code, await change(code, { [`p:${id}`]: JSON.stringify(player) }), token) };
 }
+
+/** La photo d'une personne, un JPEG en base64 */
+export const photoOf = (code: string, id: string): Promise<string | null> => getStore().photo(code, id);
 
 /** Retire quelqu'un de la partie (doublon, prénom douteux) : ses votes et les votes reçus ne comptent plus */
 export async function kick(code: string, hostKey: string | null, id: unknown): Promise<RoomView> {
@@ -190,13 +213,15 @@ export async function kick(code: string, hostKey: string | null, id: unknown): P
   requireHost(fields, hostKey);
   const stored = typeof id === "string" ? fields[`p:${id}`] : undefined;
   if (!stored) return toView(code, fields, null);
-  return toView(code, await change(code, {}, [`p:${id}`, nameKey((JSON.parse(stored) as StoredPlayer).name)]), null);
+  const { name, photo } = JSON.parse(stored) as StoredPlayer;
+  if (photo) await getStore().forgetPhoto(code, id as string);
+  return toView(code, await change(code, {}, [`p:${id}`, nameKey(name)]), null);
 }
 
 /** Vote ouvert seulement pendant la slide de la question ; on peut changer d'avis jusqu'au résultat */
 export async function vote(code: string, token: string | null, target: unknown): Promise<RoomView> {
   const fields = await load(code);
-  const me = authenticate(fields, token);
+  const me = authenticate(code, fields, token);
   if (!me) throw new RoomError(401, "Rejoins d'abord la soirée.");
   const ref = slideAt(Number(fields.slide), questions.length);
   if (ref.kind !== "question") throw new RoomError(409, "Trop tard, le vote est fermé.");

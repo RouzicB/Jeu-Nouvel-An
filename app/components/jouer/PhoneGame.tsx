@@ -10,6 +10,7 @@ import { useRoom } from "../../lib/useRoom";
 import { playerStorage, store, useStored } from "../../lib/useStored";
 import type { Player, RoomView } from "../../types";
 import { Feuille, fondStyle, PhotoPolaroid, Rond } from "../scrap/Scrap";
+import Avatar from "../ui/Avatar";
 import JoinForm from "./JoinForm";
 import VotePanel from "./VotePanel";
 
@@ -58,15 +59,20 @@ function Shell({ view, offline, children }: { view?: RoomView; offline?: boolean
     <main style={fondStyle(collage.fond)} className="flex min-h-dvh flex-col overflow-x-clip">
       <header className="flex items-center justify-between gap-3 p-4">
         <span className="etiquette text-xs">{site.name}</span>
-        {view?.me && <span className="etiquette text-xs">{view.me.name}</span>}
+        {view?.me && (
+          <span className="etiquette flex! items-center gap-2 text-xs">
+            <Avatar player={view.me} className="-my-2 w-7" />
+            {view.me.name}
+          </span>
+        )}
       </header>
       {offline && <p role="status" className="etiquette self-center text-xs">Connexion perdue, on réessaie…</p>}
-      {/* Pendant le vote, la place va aux prénoms : l'image se réduit */}
+      {/* Pendant le vote et l'inscription, la place va à ce qu'il faut toucher : l'image se réduit */}
       <div aria-hidden className="flex justify-center">
         {voting ? (
           <Rond cliche={cliche} className="-mb-2 w-28" />
         ) : (
-          <PhotoPolaroid cliche={cliche} scotch={collage.scotch} className="mt-5 mb-9 w-60 rotate-2" />
+          <PhotoPolaroid cliche={cliche} scotch={collage.scotch} className={`mt-5 rotate-2 ${view?.me ? "mb-9 w-60" : "mb-6 w-40"}`} />
         )}
       </div>
       <Feuille bord="haut" className="relative mt-6 flex-1">

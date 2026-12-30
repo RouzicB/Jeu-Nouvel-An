@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { call } from "../../lib/client";
 import type { Player, RoomView } from "../../types";
+import Avatar from "../ui/Avatar";
 
 interface Props {
   code: string;
@@ -58,10 +59,13 @@ export default function VotePanel({ code, token, text, players, me, apply }: Pro
               type="button"
               aria-pressed={p.id === chosen}
               onClick={() => cast(p.id)}
-              className="min-h-16 w-full bg-white px-3 pt-3 pb-2 text-lg leading-tight wrap-anywhere shadow-[0_1px_4px_rgb(40_25_20/0.2)] transition-transform active:scale-[0.98] aria-pressed:bg-encre aria-pressed:text-papier"
+              className="flex min-h-16 w-full items-center gap-2 bg-white px-1.5 py-2 text-left leading-tight shadow-[0_1px_4px_rgb(40_25_20/0.2)] transition-transform active:scale-[0.98] aria-pressed:bg-encre aria-pressed:text-papier"
             >
-              {p.name}
-              {p.id === me.id && <span className="block text-sm">(toi)</span>}
+              <Avatar player={p} className="w-9" />
+              <span className="min-w-0 pt-1 text-[0.95rem] wrap-anywhere">
+                {p.name}
+                {p.id === me.id && <span className="block text-sm">(toi)</span>}
+              </span>
             </button>
           </li>
         ))}

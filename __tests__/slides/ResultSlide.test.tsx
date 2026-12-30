@@ -23,6 +23,15 @@ test("une dizaine de prénoms cités : tous affichés, et au-delà de douze on c
   expect(screen.getByText(/et 2.autres, 14.votes au total/)).toBeInTheDocument();
 });
 
+test("la photo ou l'émoji des élus s'affiche en grand ; une initiale, non", () => {
+  const ranking = [{ id: "a", name: "Alice", emoji: "🦆", votes: 1 }, { id: "b", name: "Bob", photo: "/photo", votes: 1 }, { id: "c", name: "Chloé", votes: 1 }];
+  const { container } = render(<Providers><ResultSlide screen={{ ...base, ranking, votes: 3, winners: ranking, remark: "Serré." }} /></Providers>);
+  // Une fois dans les scores, une fois en grand
+  expect(screen.getAllByText("🦆")).toHaveLength(2);
+  expect(container.querySelectorAll('img[src="/photo"]')).toHaveLength(2);
+  expect(screen.getAllByText("C")).toHaveLength(1);
+});
+
 test("sans vote : la remarque seule", () => {
   render(<Providers><ResultSlide screen={{ ...base, ranking: [], votes: 0, winners: [], remark: "Zéro vote." }} /></Providers>);
   expect(screen.getByText("Zéro vote.")).toBeInTheDocument();

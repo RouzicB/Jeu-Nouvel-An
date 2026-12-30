@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { MemoryStore, RedisStore, type Store } from "@/app/lib/store";
+import { getStore, MemoryStore, RedisStore, type Store } from "@/app/lib/store";
 
 /** Faux serveur Upstash : reçoit une commande, ou plusieurs sur /multi-exec, et répond { result } comme le vrai */
 function fakeUpstash() {
@@ -8,6 +8,9 @@ function fakeUpstash() {
     const hash = db.get(key) ?? new Map<string, string>();
     if (command !== "EXPIRE") db.set(key, hash);
     switch (command) {
+      case "SET": hash.set("", args[0]); return "OK";
+      case "GET": return hash.get("") ?? null;
+      case "DEL": return Number(db.delete(key));
       case "HGETALL": return [...hash].flat();
       case "HGET": return hash.get(args[0]) ?? null;
       case "HINCRBY": hash.set(args[0], String(Number(hash.get(args[0]) ?? 0) + Number(args[1]))); return Number(hash.get(args[0]));
@@ -44,6 +47,30 @@ describe.each(stores)("stockage : %s", (_name, create) => {
     expect(await store.revision("AAAA")).toBe(2);
     expect(await store.read("AAAA")).toEqual({ a: "1", c: "3", d: "4", rev: "2" });
   });
+
+  test("photos : rangées à part de la soirée, et effacées sur demande", async () => {
+    const store = create();
+    await store.update("AAAA", { a: "1" });
+    expect(await store.photo("AAAA", "x")).toBeNull();
+    await store.savePhoto("AAAA", "x", "/9j/abcd", 60);
+    expect(await store.photo("AAAA", "x")).toBe("/9j/abcd");
+    expect(await store.photo("AAAA", "y")).toBeNull();
+    expect(await store.read("AAAA")).toEqual({ a: "1", rev: "1" });
+    await store.forgetPhoto("AAAA", "x");
+    expect(await store.photo("AAAA", "x")).toBeNull();
+  });
+});
+
+test("code rechargé en cours de soirée (npm run dev) : les soirées restent, gérées par le nouveau code", async () => {
+  await getStore().update("AAAA", { a: "1" });
+  let reloaded!: Store;
+  jest.isolateModules(() => {
+    reloaded = (jest.requireActual("@/app/lib/store") as { getStore: typeof getStore }).getStore();
+  });
+  expect(reloaded).not.toBe(getStore());
+  expect(await reloaded.read("AAAA")).toEqual({ a: "1", rev: "1" });
+  await reloaded.savePhoto("AAAA", "x", "/9j/abcd", 60);
+  expect(await getStore().photo("AAAA", "x")).toBe("/9j/abcd");
 });
 
 test("mémoire : la soirée s'efface une fois expirée", async () => {

@@ -21,10 +21,16 @@ export interface Store {
   claim(code: string, field: string, value: string): Promise<boolean>;
   /** Programme l'effacement de la soirée */
   expire(code: string, seconds: number): Promise<void>;
+  /** Les photos de profil sont rangées à part : dans la soirée, chaque vote les ferait relire toutes */
+  photo(code: string, id: string): Promise<string | null>;
+  savePhoto(code: string, id: string, photo: string, seconds: number): Promise<void>;
+  forgetPhoto(code: string, id: string): Promise<void>;
 }
 
+type Rooms = Map<string, { fields: Map<string, string>; photos: Map<string, string>; until: number }>;
+
 export class MemoryStore implements Store {
-  private rooms = new Map<string, { fields: Map<string, string>; until: number }>();
+  constructor(private rooms: Rooms = new Map()) {}
 
   private room(code: string) {
     const room = this.rooms.get(code);
@@ -37,7 +43,7 @@ export class MemoryStore implements Store {
 
   private open(code: string) {
     let room = this.room(code);
-    if (!room) this.rooms.set(code, (room = { fields: new Map(), until: Infinity }));
+    if (!room) this.rooms.set(code, (room = { fields: new Map(), photos: new Map(), until: Infinity }));
     return room;
   }
 
@@ -67,6 +73,19 @@ export class MemoryStore implements Store {
 
   async expire(code: string, seconds: number) {
     this.open(code).until = Date.now() + seconds * 1000;
+  }
+
+  async photo(code: string, id: string) {
+    return this.room(code)?.photos.get(id) ?? null;
+  }
+
+  /** En mémoire, les photos partent avec la soirée */
+  async savePhoto(code: string, id: string, photo: string) {
+    this.open(code).photos.set(id, photo);
+  }
+
+  async forgetPhoto(code: string, id: string) {
+    this.room(code)?.photos.delete(id);
   }
 }
 
@@ -140,17 +159,34 @@ export class RedisStore implements Store {
   async expire(code: string, seconds: number) {
     await this.run("EXPIRE", this.key(code), seconds);
   }
+
+  private photoKey = (code: string, id: string) => `photo:${code}:${id}`;
+
+  async photo(code: string, id: string) {
+    return this.run<string | null>("GET", this.photoKey(code, id));
+  }
+
+  async savePhoto(code: string, id: string, photo: string, seconds: number) {
+    await this.run("SET", this.photoKey(code, id), photo, "EX", seconds);
+  }
+
+  async forgetPhoto(code: string, id: string) {
+    await this.run("DEL", this.photoKey(code, id));
+  }
 }
 
-// Sur globalThis : chaque route de l'API est un module à part, mais toutes doivent partager les mêmes soirées
-const shared = globalThis as typeof globalThis & { base?: Store };
+// Sur globalThis : chaque route de l'API est un module à part, mais toutes doivent partager les mêmes soirées.
+// Seulement les données, pas l'objet qui les gère : sinon « npm run dev » garderait l'ancien code après une modification.
+const shared = globalThis as typeof globalThis & { soirees?: Rooms };
+let store: Store | undefined;
 
-export function getStore(): Store {
-  if (shared.base) return shared.base;
+export const getStore = (): Store => (store ??= open());
+
+function open(): Store {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) return (shared.base = new RedisStore(url, token));
+  if (url && token) return new RedisStore(url, token);
   // Mieux vaut refuser que perdre des votes en silence au milieu de la soirée
   if (process.env.VERCEL) throw new Error("Base Redis manquante : renseigner KV_REST_API_URL et KV_REST_API_TOKEN (voir README).");
-  return (shared.base = new MemoryStore());
+  return new MemoryStore((shared.soirees ??= new Map()));
 }
