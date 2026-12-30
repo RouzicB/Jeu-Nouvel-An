@@ -85,7 +85,12 @@ export type Screen =
       /** Petit commentaire en plus, selon la tournure du vote (unanimité, vote pour soi…) */
       aside: string | null;
     }
-  | { kind: "final"; prizes: { prize: string; names: string }[]; champions: { names: string; count: number } | null };
+  | {
+      kind: "final";
+      prizes: { prize: string; names: string }[];
+      /** Qui a gagné le plus de questions, tous les ex æquo compris */
+      champions: { ids: string[]; names: string; count: number } | null;
+    };
 
 /** État d'une soirée tel qu'envoyé aux navigateurs */
 export interface RoomView {

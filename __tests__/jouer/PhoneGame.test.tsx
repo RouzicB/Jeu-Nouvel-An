@@ -155,3 +155,26 @@ test("le téléphone ne dévoile pas le résultat avant la télé", async () => 
   expect(screen.queryByText(/C.est toi/)).not.toBeInTheDocument();
   expect(await screen.findByText(/C.est toi/, {}, { timeout: 2500 })).toBeInTheDocument();
 });
+
+describe("fin de partie : un mot pour qui a gagné le plus de questions", () => {
+  const prizes = Array.from({ length: 21 }, (_, i) => ({ prize: `Prix ${i}`, names: "Alice" }));
+  const ending = (ids: string[]) =>
+    playing(async () => {}, { ...joined, screen: { kind: "final", prizes, champions: { ids, names: "peu importe", count: 7 } } });
+
+  test("la palme, avec le score", async () => {
+    ending(["a"]);
+    expect(await screen.findByRole("heading", { name: /La palme, c.est toi/ })).toBeInTheDocument();
+    expect(screen.getByText(/^7 prix sur 21/)).toBeInTheDocument();
+  });
+
+  test("à égalité, l'autre est cité", async () => {
+    ending(["b", "a"]);
+    expect(await screen.findByText(/^7 prix sur 21, à égalité avec Bob\./)).toBeInTheDocument();
+  });
+
+  test("les autres gardent le message habituel", async () => {
+    ending(["b"]);
+    expect(await screen.findByRole("heading", { name: /Bonne année/ })).toBeInTheDocument();
+    expect(screen.queryByText(/La palme/)).not.toBeInTheDocument();
+  });
+});

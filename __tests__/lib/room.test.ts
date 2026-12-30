@@ -29,7 +29,17 @@ test("une manche complète : vote secret, résultat, palmarès", async () => {
   expect(screen).toEqual(expect.objectContaining({ kind: "result", votes: 2, winners: [{ id: bob.id, name: "Bob" }] }));
 
   const final = await setSlide(code, hostKey, slideCount(questions.length) - 1);
-  expect(final.screen).toEqual({ kind: "final", prizes: [{ prize: questions[0].prize, names: "Bob" }], champions: { names: "Bob", count: 1 } });
+  expect(final.screen).toEqual({ kind: "final", prizes: [{ prize: questions[0].prize, names: "Bob" }], champions: { ids: [bob.id], names: "Bob", count: 1 } });
+});
+
+test("palmarès : à égalité de prix, la palme va à tous les ex æquo", async () => {
+  const { code, hostKey, guests: [alice, bob, chloe] } = await party("Alice", "Bob", "Chloé");
+  await setSlide(code, hostKey, 1);
+  await vote(code, chloe.token, alice.id);
+  await setSlide(code, hostKey, 3);
+  await vote(code, chloe.token, bob.id);
+  const { screen } = await setSlide(code, hostKey, slideCount(questions.length) - 1);
+  expect(screen).toMatchObject({ kind: "final", champions: { ids: [alice.id, bob.id], names: "Alice et Bob", count: 1 } });
 });
 
 test("votes simultanés : aucun ne se perd, et changer d'avis ne compte qu'une fois", async () => {

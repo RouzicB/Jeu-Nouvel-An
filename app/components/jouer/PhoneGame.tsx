@@ -8,7 +8,7 @@ import { comingUp, preload } from "../../lib/preload";
 import { fr, joinNames } from "../../lib/typo";
 import { useRoom } from "../../lib/useRoom";
 import { playerStorage, store, useStored } from "../../lib/useStored";
-import type { Player, RoomView } from "../../types";
+import type { Player, RoomView, Screen } from "../../types";
 import { Feuille, fondStyle, PhotoPolaroid, Rond } from "../scrap/Scrap";
 import Avatar from "../ui/Avatar";
 import JoinForm from "./JoinForm";
@@ -102,8 +102,27 @@ function Content({ view, token, apply }: { view: RoomView; token: string; apply:
     case "result":
       return <Verdict key={screen.number} winners={screen.winners} me={me!} />;
     case "final":
+      if (screen.champions?.ids.includes(me!.id)) return <Palme screen={screen} champions={screen.champions} players={players} me={me!} />;
       return <Message title={site.ending} text="Merci d'avoir joué. Pour les réclamations, revenez l'année prochaine." />;
   }
+}
+
+type Final = Extract<Screen, { kind: "final" }>;
+
+/** Le mot de la fin, seulement pour qui a gagné le plus de questions */
+function Palme({ screen, champions, players, me }: { screen: Final; champions: NonNullable<Final["champions"]>; players: Player[]; me: Player }) {
+  const others = players.filter((p) => p.id !== me.id && champions.ids.includes(p.id));
+  const score = `${champions.count} prix sur ${screen.prizes.length}`;
+  return (
+    <Message
+      title="La palme, c'est toi !"
+      text={
+        others.length > 0
+          ? `${score}, à égalité avec ${joinNames(others.map((p) => p.name))}. Bonne année quand même !`
+          : `${score} : personne n'a fait mieux. Ou pire. Bonne année quand même !`
+      }
+    />
+  );
 }
 
 /** La télé annonce le nom la première : le téléphone fait durer le suspense aussi longtemps qu'elle */

@@ -115,10 +115,11 @@ function screenOf(code: string, fields: Fields, players: Player[]): Screen {
     const results = questions.map((_, i) => outcome(code, fields, players, i)).filter((r) => r.winners.length > 0);
     const titles = players.map((p) => ({ ...p, count: results.filter((r) => r.winners.some((w) => w.id === p.id)).length }));
     const best = Math.max(0, ...titles.map((t) => t.count));
+    const champions = titles.filter((t) => t.count === best);
     return {
       kind: "final",
       prizes: results.map((r) => ({ prize: fr(r.question.prize), names: joinNames(r.winners.map((w) => w.name)) })),
-      champions: best > 0 ? { names: joinNames(titles.filter((t) => t.count === best).map((t) => t.name)), count: best } : null,
+      champions: best > 0 ? { ids: champions.map((c) => c.id), names: joinNames(champions.map((c) => c.name)), count: best } : null,
     };
   }
 
